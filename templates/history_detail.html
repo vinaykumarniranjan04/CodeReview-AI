@@ -1,0 +1,133 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Detailed Analysis - CodeReview AI</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+    <div class="container">
+
+        <h1>CodeReview AI</h1>
+
+        <h2>
+            Detailed Analysis Report
+        </h2>
+
+        <a href="{{ url_for('history') }}">← Back to History</a>
+
+        <div class="history-card">
+
+            <!-- ANALYSIS IDENTIFICATION -->
+
+            <h3>Analysis ID: {{ record.analysis_id or 'N/A' }}</h3>
+
+            <p>
+                <strong>Analyzed On:</strong>
+                {{ record.created_at }}
+            </p>
+
+            <hr>
+
+            <!-- CODE QUALITY -->
+
+            <h3>Code Quality</h3>
+
+            <p>
+                <strong>Score:</strong>
+                {{ record.quality_score }}/100
+            </p>
+
+            <p>
+                <strong>Quality:</strong>
+                {{ record.quality }}
+            </p>
+
+            <p>
+                <strong>Total Issues:</strong>
+                {{ record.total_issues }}
+            </p>
+
+            <hr>
+
+            <!-- COMPLEXITY ANALYSIS -->
+
+            <h3>Complexity Analysis</h3>
+
+            <p>
+                <strong>Time Complexity:</strong>
+                {{ record.time_complexity }}
+            </p>
+
+            <p>
+                <strong>Space Complexity:</strong>
+                {{ record.space_complexity }}
+            </p>
+
+            <hr>
+
+            <!-- ANALYZED CODE -->
+
+            <h3>Analyzed Code</h3>
+
+            <pre>{{ record.code }}</pre>
+
+            <hr>
+
+            <!-- DETECTED ISSUES -->
+
+            <h3>Detected Issues</h3>
+
+            {% if record.issues %}
+
+                {% for issue in record.issues %}
+
+                    <div class="history-card">
+
+                        <h4>
+                            {{ loop.index }}. {{ issue.issue }}
+                        </h4>
+
+                        <p>
+                            <strong>Severity:</strong>
+                            {{ issue.severity }}
+                        </p>
+
+                        <p>
+                            <strong>Line:</strong>
+                            {{ issue.line }}
+                        </p>
+
+                        <p>
+                            <strong>Description:</strong>
+                            {{ issue.description }}
+                        </p>
+
+                    </div>
+
+                {% endfor %}
+
+            {% else %}
+
+                <p>No issues detected in this analysis.</p>
+
+            {% endif %}
+
+        </div>
+
+        <br>
+
+        <a href="{{ url_for('home') }}">← Back to Dashboard</a>
+
+    </div>
+
+</body>
+</html>

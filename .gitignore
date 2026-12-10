@@ -1,0 +1,15 @@
+
+# Python environment
+venv/
+__pycache__/
+*.pyc
+
+# Database
+database/*.db
+
+# Environment variables and secrets
+.env
+
+# Editor/system files
+.vscode/
+.DS_Store
