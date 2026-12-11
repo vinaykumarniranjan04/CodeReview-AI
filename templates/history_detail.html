@@ -39,78 +39,180 @@
             </span>
         </section>
 
+
+        <!-- SCORE OVERVIEW -->
+
+        {% set static_score = record.static_quality_score if record.static_quality_score is not none else record.quality_score %}
+        {% set overall_score = record.overall_quality_score %}
+        {% set display_score = overall_score if overall_score is not none else static_score %}
+        {% set display_quality = record.overall_quality if overall_score is not none else record.quality %}
+
         <section class="detail-overview">
 
             <article class="detail-score-card">
+
                 <div class="detail-card-heading">
-                    <span>OVERALL CODE QUALITY</span>
+                    <span>
+                        {% if overall_score is not none %}
+                            OVERALL CODE QUALITY
+                        {% else %}
+                            STATIC CODE QUALITY
+                        {% endif %}
+                    </span>
                     <span class="detail-heading-icon">◉</span>
                 </div>
 
                 <div class="detail-score-content">
+
                     <div class="history-score-ring detail-score-ring
-                        {% if record.quality_score >= 85 %}score-green
-                        {% elif record.quality_score >= 70 %}score-blue
-                        {% elif record.quality_score >= 50 %}score-orange
+                        {% if display_score >= 85 %}score-green
+                        {% elif display_score >= 70 %}score-blue
+                        {% elif display_score >= 50 %}score-orange
                         {% else %}score-red{% endif %}"
-                        style="--score: {{ record.quality_score }};">
+                        style="--score: {{ display_score or 0 }};">
+
                         <div>
-                            <strong>{{ record.quality_score }}</strong>
+                            <strong>{{ display_score if display_score is not none else 'N/A' }}</strong>
                             <small>/100</small>
                         </div>
+
                     </div>
 
                     <div>
-                        <h2>{{ record.quality }}</h2>
-                        <p>Quality assessment</p>
+                        <h2>{{ display_quality or 'Not Available' }}</h2>
+
+                        <p>
+                            {% if overall_score is not none %}
+                                Combined quality assessment
+                            {% else %}
+                                Static analysis assessment
+                            {% endif %}
+                        </p>
+
                         <span class="detail-date">{{ record.created_at }}</span>
                     </div>
+
                 </div>
 
                 <div class="detail-score-track">
-                    <span style="width: {{ record.quality_score }}%;"></span>
+                    <span style="width: {{ display_score or 0 }}%;"></span>
                 </div>
+
             </article>
+
 
             <article class="detail-metric-card">
                 <div class="detail-card-heading">
                     <span>TIME COMPLEXITY</span>
                     <span class="detail-heading-icon">◷</span>
                 </div>
-                <strong class="detail-complexity-value">{{ record.time_complexity }}</strong>
+
+                <strong class="detail-complexity-value">
+                    {{ record.time_complexity or 'Unknown' }}
+                </strong>
+
                 <p>Estimated time complexity</p>
             </article>
+
 
             <article class="detail-metric-card">
                 <div class="detail-card-heading">
                     <span>SPACE COMPLEXITY</span>
                     <span class="detail-heading-icon">▱</span>
                 </div>
-                <strong class="detail-complexity-value">{{ record.space_complexity }}</strong>
+
+                <strong class="detail-complexity-value">
+                    {{ record.space_complexity or 'Unknown' }}
+                </strong>
+
                 <p>Estimated space complexity</p>
             </article>
+
 
             <article class="detail-metric-card">
                 <div class="detail-card-heading">
                     <span>TOTAL ISSUES</span>
                     <span class="detail-heading-icon">⚠</span>
                 </div>
-                <strong class="detail-complexity-value">{{ record.total_issues }}</strong>
-                <p>Detected code findings</p>
+
+                <strong class="detail-complexity-value">
+                    {{ record.total_issues or 0 }}
+                </strong>
+
+                <p>Static analyzer findings</p>
             </article>
 
         </section>
 
+
+        <!-- SEPARATE SCORES -->
+
         <section class="detail-section">
+
+            <div class="detail-section-heading">
+                <div>
+                    <h2>Quality Score Breakdown</h2>
+                    <p>Separate assessment from static analysis and AI review.</p>
+                </div>
+            </div>
+
+            <div class="ai-score-grid">
+
+                <div class="ai-score-card">
+                    <span>Static Score</span>
+                    <strong>{{ static_score if static_score is not none else 'N/A' }}/100</strong>
+                </div>
+
+                <div class="ai-score-card">
+                    <span>AI Quality Score</span>
+                    <strong>
+                        {% if record.ai_quality_score is not none %}
+                            {{ record.ai_quality_score }}/100
+                        {% else %}
+                            Unavailable
+                        {% endif %}
+                    </strong>
+                </div>
+
+                <div class="ai-score-card">
+                    <span>Combined Score</span>
+                    <strong>
+                        {% if overall_score is not none %}
+                            {{ overall_score }}/100
+                        {% else %}
+                            Unavailable
+                        {% endif %}
+                    </strong>
+                </div>
+
+            </div>
+
+            <p class="ai-review-footer">
+                {% if record.score_mode == 'combined' %}
+                    Overall score = 75% Static Score + 25% AI Quality Score.
+                {% else %}
+                    Combined score is unavailable because the AI review was not completed.
+                {% endif %}
+            </p>
+
+        </section>
+
+
+        <!-- SOURCE CODE -->
+
+        <section class="detail-section">
+
             <div class="detail-section-heading">
                 <div>
                     <h2>Analyzed Source Code</h2>
                     <p>Original Python code submitted for this analysis</p>
                 </div>
+
                 <span class="detail-language-tag">PYTHON</span>
             </div>
 
             <div class="detail-code-window">
+
                 <div class="detail-code-toolbar">
                     <div class="detail-window-dots"><i></i><i></i><i></i></div>
                     <span>source_code.py</span>
@@ -118,82 +220,355 @@
                 </div>
 
                 <div class="detail-code-body">
+
                     <div class="detail-line-numbers" aria-hidden="true">
                         {% for line in code_lines %}
-                        <span>{{ loop.index }}</span>
+                            <span>{{ loop.index }}</span>
                         {% endfor %}
+
                         {% if not code_lines %}
-                        <span>1</span>
+                            <span>1</span>
                         {% endif %}
                     </div>
 
                     <pre><code id="sourceCode">{% for line in code_lines %}{{ line }}
 {% endfor %}</code></pre>
+
                 </div>
+
             </div>
+
         </section>
 
+
+        <!-- STATIC ISSUES -->
+
         <section class="detail-section">
+
             <div class="detail-section-heading">
                 <div>
-                    <h2>Detected Issues</h2>
-                    <p>Review the findings identified by the analyzer.</p>
+                    <h2>Static Analysis Issues</h2>
+                    <p>Findings identified by the Python AST analyzer.</p>
                 </div>
-                <span class="history-count">{{ record.total_issues }} findings</span>
+
+                <span class="history-count">
+                    {{ record.total_issues or 0 }} findings
+                </span>
             </div>
+
 
             {% if record.issues %}
 
-            <div class="detail-issues-list">
+                <div class="detail-issues-list">
 
-                {% for issue in record.issues %}
+                    {% for issue in record.issues %}
 
-                <article class="detail-issue-card
-                    {% if issue.severity == 'High' %}detail-issue-high
-                    {% elif issue.severity == 'Medium' %}detail-issue-medium
-                    {% else %}detail-issue-low{% endif %}">
+                        <article class="detail-issue-card
+                            {% if issue.severity == 'High' %}detail-issue-high
+                            {% elif issue.severity == 'Medium' %}detail-issue-medium
+                            {% else %}detail-issue-low{% endif %}">
 
-                    <div class="detail-issue-top">
-                        <div class="detail-issue-number">{{ loop.index }}</div>
+                            <div class="detail-issue-top">
 
-                        <div class="detail-issue-title">
-                            <h3>{{ issue.issue }}</h3>
-                            <span>Line {{ issue.line if issue.line else 'Not specified' }}</span>
-                        </div>
+                                <div class="detail-issue-number">
+                                    {{ loop.index }}
+                                </div>
 
-                        <span class="history-quality-badge
-                            {% if issue.severity == 'High' %}quality-poor
-                            {% elif issue.severity == 'Medium' %}quality-needs
-                            {% else %}quality-good{% endif %}">
-                            {{ issue.severity }}
-                        </span>
-                    </div>
+                                <div class="detail-issue-title">
+                                    <h3>{{ issue.issue }}</h3>
 
-                    <p class="detail-issue-description">{{ issue.description }}</p>
+                                    <span>
+                                        Line {{ issue.line if issue.line else 'Not specified' }}
+                                    </span>
+                                </div>
 
-                </article>
+                                <span class="history-quality-badge
+                                    {% if issue.severity == 'High' %}quality-poor
+                                    {% elif issue.severity == 'Medium' %}quality-needs
+                                    {% else %}quality-good{% endif %}">
 
-                {% endfor %}
+                                    {{ issue.severity }}
 
-            </div>
+                                </span>
+
+                            </div>
+
+                            <p class="detail-issue-description">
+                                {{ issue.description }}
+                            </p>
+
+                        </article>
+
+                    {% endfor %}
+
+                </div>
 
             {% else %}
 
-            <div class="detail-success-state">
-                <span>✓</span>
-                <div>
-                    <h3>No issues detected</h3>
-                    <p>The analyzer did not find any issues in this submission.</p>
+                <div class="detail-success-state">
+                    <span>✓</span>
+
+                    <div>
+                        <h3>No issues detected</h3>
+                        <p>The analyzer did not find any issues in this submission.</p>
+                    </div>
                 </div>
-            </div>
 
             {% endif %}
+
         </section>
 
+
+        <!-- STRUCTURED GEMINI AI REVIEW -->
+
+        <section class="detail-section history-ai-section">
+
+            <div class="detail-section-heading">
+
+                <div>
+                    <h2>Gemini AI Code Review</h2>
+                    <p>Contextual analysis and improvement suggestions</p>
+                </div>
+
+                <span class="ai-review-badge">Gemini AI</span>
+
+            </div>
+
+
+            {% if record.ai_status == 'success' and record.ai_review %}
+
+                {% set review = record.ai_review %}
+                {% set ai_quality = review.get('quality', {}) %}
+
+
+                <!-- SUMMARY -->
+
+                <div class="ai-review-block">
+
+                    <h4>Code Summary</h4>
+
+                    <p>
+                        {{ review.get('summary', 'No summary available.') }}
+                    </p>
+
+                </div>
+
+
+                <!-- STRENGTHS -->
+
+                <div class="ai-review-block">
+
+                    <h4>Code Strengths</h4>
+
+                    {% if review.get('strengths') %}
+
+                        <ul class="ai-review-list">
+
+                            {% for strength in review.get('strengths', []) %}
+                                <li>{{ strength }}</li>
+                            {% endfor %}
+
+                        </ul>
+
+                    {% else %}
+
+                        <p>No strengths identified.</p>
+
+                    {% endif %}
+
+                </div>
+
+
+                <!-- AI ISSUES -->
+
+                <div class="ai-review-block">
+
+                    <h4>
+                        Additional AI Findings
+                        ({{ review.get('additional_issues', []) | length }})
+                    </h4>
+
+                    {% if review.get('additional_issues') %}
+
+                        <div class="ai-issues-list">
+
+                            {% for issue in review.get('additional_issues', []) %}
+
+                                <article class="ai-issue-card">
+
+                                    <div class="ai-issue-heading">
+
+                                        <strong>
+                                            {{ issue.get('title', 'AI finding') }}
+                                        </strong>
+
+                                        <span class="severity-badge
+                                            {{ issue.get('severity', 'Low') | lower }}">
+
+                                            {{ issue.get('severity', 'Low') }}
+
+                                        </span>
+
+                                    </div>
+
+                                    <p>
+                                        {{ issue.get('description', '') }}
+                                    </p>
+
+                                    <small>
+                                        Line:
+                                        {{ issue.get('line') if issue.get('line') else 'Not specified' }}
+                                    </small>
+
+                                </article>
+
+                            {% endfor %}
+
+                        </div>
+
+                    {% else %}
+
+                        <p>No additional contextual issues identified by AI.</p>
+
+                    {% endif %}
+
+                </div>
+
+
+                <!-- RECOMMENDATIONS -->
+
+                <div class="ai-review-block">
+
+                    <h4>Recommendations</h4>
+
+                    {% if review.get('recommendations') %}
+
+                        <div class="ai-recommendations-list">
+
+                            {% for item in review.get('recommendations', []) %}
+
+                                <article class="ai-recommendation-card">
+
+                                    <h4>
+                                        {{ item.get('title', 'Recommendation') }}
+                                    </h4>
+
+                                    <div>
+                                        <strong>Why?</strong>
+                                        <p>{{ item.get('why', '') }}</p>
+                                    </div>
+
+                                    <div>
+                                        <strong>How?</strong>
+                                        <p>{{ item.get('how', '') }}</p>
+                                    </div>
+
+                                </article>
+
+                            {% endfor %}
+
+                        </div>
+
+                    {% else %}
+
+                        <p>No additional recommendations available.</p>
+
+                    {% endif %}
+
+                </div>
+
+
+                <!-- BEST PRACTICES -->
+
+                <div class="ai-review-block">
+
+                    <h4>Python Best Practices</h4>
+
+                    {% if review.get('best_practices') %}
+
+                        <ul class="ai-review-list">
+
+                            {% for practice in review.get('best_practices', []) %}
+                                <li>{{ practice }}</li>
+                            {% endfor %}
+
+                        </ul>
+
+                    {% else %}
+
+                        <p>No additional best practices suggested.</p>
+
+                    {% endif %}
+
+                </div>
+
+
+                <!-- QUALITY ASSESSMENT -->
+
+                <div class="ai-review-block">
+
+                    <h4>AI Quality Assessment</h4>
+
+                    <div class="ai-quality-grid">
+
+                        <div>
+                            <span>Readability</span>
+                            <strong>{{ ai_quality.get('readability', 'N/A') }}/100</strong>
+                        </div>
+
+                        <div>
+                            <span>Maintainability</span>
+                            <strong>{{ ai_quality.get('maintainability', 'N/A') }}/100</strong>
+                        </div>
+
+                        <div>
+                            <span>Python Practices</span>
+                            <strong>{{ ai_quality.get('python_practices', 'N/A') }}/100</strong>
+                        </div>
+
+                    </div>
+
+                </div>
+
+
+                <p class="ai-review-footer">
+                    This report was saved during the original analysis.
+                    Opening this page does not trigger another Gemini API request.
+                    AI-generated suggestions may require manual verification.
+                </p>
+
+
+            {% elif record.ai_status == 'failed' %}
+
+                <div class="ai-review-error">
+                    AI review was unavailable for this analysis.
+                    Your static analysis results are still available above.
+                </div>
+
+            {% else %}
+
+                <div class="ai-review-error">
+                    No AI review was saved for this analysis.
+                    This may be an older report created before AI integration.
+                </div>
+
+            {% endif %}
+
+        </section>
+
+
+        <!-- BOTTOM NAVIGATION -->
+
         <div class="detail-bottom-actions">
-            <a href="{{ url_for('history') }}" data-replace-nav>← Back to History</a>
-            <a href="{{ url_for('home') }}" data-replace-nav>Back to Dashboard →</a>
+            <a href="{{ url_for('history') }}" data-replace-nav>
+                ← Back to History
+            </a>
+
+            <a href="{{ url_for('home') }}" data-replace-nav>
+                Back to Dashboard →
+            </a>
         </div>
+
 
         <footer class="history-footer">
             <span>CodeReview AI</span>
@@ -201,31 +576,61 @@
         </footer>
 
     </main>
+
 </div>
 
+
 <script>
+
     document.querySelectorAll("[data-replace-nav]").forEach(link => {
+
         link.addEventListener("click", function(event) {
-            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+
+            if (
+                event.ctrlKey ||
+                event.metaKey ||
+                event.shiftKey ||
+                event.altKey
+            ) {
+                return;
+            }
+
             event.preventDefault();
             window.location.replace(this.href);
+
         });
+
     });
+
 
     const copyButton = document.getElementById("copySourceCode");
 
     copyButton.addEventListener("click", async function() {
+
         const code = document.getElementById("sourceCode").textContent;
 
         try {
+
             await navigator.clipboard.writeText(code);
+
             copyButton.textContent = "Copied!";
-            setTimeout(() => copyButton.textContent = "Copy Code", 1500);
+
+            setTimeout(() => {
+                copyButton.textContent = "Copy Code";
+            }, 1500);
+
         } catch (error) {
+
             copyButton.textContent = "Copy unavailable";
-            setTimeout(() => copyButton.textContent = "Copy Code", 1500);
+
+            setTimeout(() => {
+                copyButton.textContent = "Copy Code";
+            }, 1500);
+
         }
+
     });
+
 </script>
 
 </body>

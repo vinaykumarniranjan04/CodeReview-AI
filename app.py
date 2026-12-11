@@ -4,14 +4,77 @@ import json
 from flask import Flask, render_template, request, jsonify, redirect, url_for
 
 from analyzer import analyze_code
+from ai_analyzer import analyze_with_ai
 from db import create_table, get_connection, generate_analysis_id
 
 
 app = Flask(__name__)
 
-# Initialize database and migrate older records
+# Maximum incoming request size: 100 KB
+app.config["MAX_CONTENT_LENGTH"] = 100 * 1024
+
+@app.errorhandler(413)
+def request_too_large(error):
+    return jsonify({
+        "status": "error",
+        "message": "Code size is too large. Please submit code smaller than 100 KB."
+    }), 413
+
+# Initialize database and migrations
 create_table()
 
+
+# ==================================
+# HELPER FUNCTIONS
+# ==================================
+
+def get_quality_label(score):
+
+    if score >= 85:
+        return "Excellent"
+
+    elif score >= 70:
+        return "Good"
+
+    elif score >= 50:
+        return "Needs Improvement"
+
+    return "Poor"
+
+
+def calculate_ai_score(quality):
+
+    readability = quality.get("readability", 0)
+    maintainability = quality.get("maintainability", 0)
+    python_practices = quality.get("python_practices", 0)
+
+    score = (
+        readability * 0.35
+        + maintainability * 0.35
+        + python_practices * 0.30
+    )
+
+    return round(score, 1)
+
+
+def parse_json_field(value, default=None):
+
+    if default is None:
+        default = {}
+
+    if not value:
+        return default
+
+    try:
+        return json.loads(value)
+
+    except (TypeError, json.JSONDecodeError):
+        return default
+
+
+# ==================================
+# HOME
+# ==================================
 
 @app.route("/")
 def home():
@@ -25,46 +88,161 @@ def home():
 @app.route("/analyze", methods=["POST"])
 def analyze():
 
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return jsonify({
+            "status": "error",
+            "message": "Invalid request. Please send code as a JSON object."
+        }), 400
+
     code = data.get("code", "")
+
+    if not isinstance(code, str) or not code.strip():
+
+        return jsonify({
+            "status": "error",
+            "message": "Please enter Python code."
+        }), 400
+
+    # STEP 1: STATIC ANALYSIS
 
     result = analyze_code(code)
 
-    # Save only successful analyses
-    if result["status"] == "success":
+    if result["status"] != "success":
+        return jsonify(result)
 
-        conn = get_connection()
+    static_score = result["quality_score"]
+
+    # STEP 2: AI ANALYSIS
+    # Pass static findings to Gemini to avoid duplicate findings.
+
+    ai_result = analyze_with_ai(code, result)
+
+    if ai_result["success"]:
+
+        ai_review = ai_result["review"]
+        ai_status = "success"
+
+        # STEP 3: CALCULATE AI QUALITY SCORE
+
+        ai_score = calculate_ai_score(
+            ai_review["quality"]
+        )
+
+        # STEP 4: CALCULATE OVERALL SCORE
+
+        overall_score = round(
+            (static_score * 0.75) + (ai_score * 0.25),
+            1
+        )
+
+        overall_quality = get_quality_label(overall_score)
+
+        score_mode = "combined"
+
+    else:
+
+        ai_review = None
+        ai_status = "failed"
+
+        # Keep static score available.
+        # Do not present it as a combined score.
+
+        ai_score = None
+        overall_score = None
+        overall_quality = "AI Review Unavailable"
+
+        score_mode = "static_only"
+
+    # STEP 5: SAVE RESULTS IN SQLITE
+
+    conn = get_connection()
+
+    try:
 
         analysis_id = generate_analysis_id(conn)
+
+        ai_review_json = (
+            json.dumps(ai_review)
+            if ai_review is not None
+            else None
+        )
 
         conn.execute("""
             INSERT INTO analysis_history
             (
                 analysis_id,
                 code,
+
                 quality_score,
                 quality,
+
+                static_quality_score,
+                ai_quality_score,
+                overall_quality_score,
+                overall_quality,
+                score_mode,
+
                 total_issues,
                 time_complexity,
                 space_complexity,
-                issues
+
+                issues,
+                ai_review,
+                ai_status
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             analysis_id,
             code,
-            result["quality_score"],
+
+            static_score,
             result["quality"],
+
+            static_score,
+            ai_score,
+            overall_score,
+            overall_quality,
+            score_mode,
+
             len(result["issues"]),
             result["complexity"]["time"],
             result["complexity"]["space"],
-            json.dumps(result["issues"])
+
+            json.dumps(result["issues"]),
+            ai_review_json,
+            ai_status
         ))
 
         conn.commit()
-        conn.close()
 
         result["analysis_id"] = analysis_id
+
+    finally:
+        conn.close()
+
+    # STEP 6: RETURN COMPLETE ANALYSIS
+
+    result["ai_review"] = ai_review
+    result["ai_status"] = ai_status
+
+    result["static_quality_score"] = static_score
+    result["ai_quality_score"] = ai_score
+
+    result["overall_quality_score"] = overall_score
+    result["overall_quality"] = overall_quality
+
+    result["score_mode"] = score_mode
+
+    result["ai_issue_count"] = (
+        len(ai_review.get("additional_issues", []))
+        if ai_review else 0
+    )
+
+    result["combined_issue_count"] = (
+        len(result["issues"]) + result["ai_issue_count"]
+    )
 
     return jsonify(result)
 
@@ -82,12 +260,22 @@ def recent_analyses():
         SELECT
             id,
             analysis_id,
+
             quality_score,
             quality,
+
+            static_quality_score,
+            ai_quality_score,
+            overall_quality_score,
+            overall_quality,
+            score_mode,
+
             total_issues,
             time_complexity,
             space_complexity,
+            ai_status,
             created_at
+
         FROM analysis_history
         ORDER BY id DESC
         LIMIT 5
@@ -128,35 +316,59 @@ def history():
 
         record = dict(row)
 
-        # Convert saved JSON issues into Python objects
-        try:
-            issues = json.loads(record.get("issues") or "[]")
-        except (TypeError, json.JSONDecodeError):
-            issues = []
+        record["issues"] = parse_json_field(
+            record.get("issues"),
+            []
+        )
 
-        if not isinstance(issues, list):
-            issues = []
+        if not isinstance(record["issues"], list):
+            record["issues"] = []
 
-        record["issues"] = issues
+        record["ai_review"] = parse_json_field(
+            record.get("ai_review"),
+            None
+        )
 
-        # Count issue severity
+        if not isinstance(record["ai_review"], dict):
+            record["ai_review"] = None
+
+        # Count static findings
+
         record["high_count"] = sum(
-            1 for issue in issues
-            if issue.get("severity") == "High"
+            1 for issue in record["issues"]
+            if isinstance(issue, dict)
+            and issue.get("severity") == "High"
         )
 
         record["medium_count"] = sum(
-            1 for issue in issues
-            if issue.get("severity") == "Medium"
+            1 for issue in record["issues"]
+            if isinstance(issue, dict)
+            and issue.get("severity") == "Medium"
         )
 
         record["low_count"] = sum(
-            1 for issue in issues
-            if issue.get("severity") == "Low"
+            1 for issue in record["issues"]
+            if isinstance(issue, dict)
+            and issue.get("severity") == "Low"
         )
 
+        # Use combined score when available.
+        # Older records and AI-failed records use static score.
+
+        display_score = record.get("overall_quality_score")
+
+        if display_score is None:
+            display_score = record.get("static_quality_score")
+
+        if display_score is None:
+            display_score = record.get("quality_score")
+
+        record["display_quality_score"] = display_score
+
+        if display_score is not None:
+            score_sum += display_score
+
         total_issues += record.get("total_issues") or 0
-        score_sum += record.get("quality_score") or 0
 
         records.append(record)
 
@@ -198,15 +410,22 @@ def history_detail(analysis_id):
 
     record = dict(row)
 
-    try:
-        record["issues"] = json.loads(record.get("issues") or "[]")
-    except (TypeError, json.JSONDecodeError):
-        record["issues"] = []
+    record["issues"] = parse_json_field(
+        record.get("issues"),
+        []
+    )
 
     if not isinstance(record["issues"], list):
         record["issues"] = []
 
-    # Split code into lines for the line-number display
+    record["ai_review"] = parse_json_field(
+        record.get("ai_review"),
+        None
+    )
+
+    if not isinstance(record["ai_review"], dict):
+        record["ai_review"] = None
+
     code_lines = record.get("code", "").splitlines()
 
     return render_template(
@@ -256,4 +475,4 @@ def clear_history():
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=False)

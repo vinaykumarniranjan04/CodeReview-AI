@@ -176,7 +176,16 @@ async function loadRecentAnalyses() {
             card.className = "recent-analysis-card";
             card.href = `/history/${encodeURIComponent(item.id)}`;
 
-            const score = Number(item.quality_score) || 0;
+            const score = Number(
+                item.overall_quality_score ??
+                item.static_quality_score ??
+                item.quality_score
+            ) || 0;
+
+            const qualityLabel =
+                item.overall_quality ||
+                item.quality ||
+                "Not Available";
             const issueCount = Number(item.total_issues) || 0;
 
             card.innerHTML = `
@@ -191,7 +200,7 @@ async function loadRecentAnalyses() {
                 </div>
 
                 <div class="recent-card-quality">
-                    ${escapeHTML(item.quality || "Not Available")}
+                   ${escapeHTML(qualityLabel)}
                 </div>
 
                 <div class="recent-card-details">
@@ -530,7 +539,7 @@ function getSuggestion(issue) {
                 "Mutable default objects such as lists and dictionaries are created once when the function is defined. Multiple calls can unintentionally share the same object.",
 
             code:
-`def add_item(item, items=None):
+                `def add_item(item, items=None):
     if items is None:
         items = []
 
@@ -555,7 +564,7 @@ function getSuggestion(issue) {
                 "eval() and exec() can execute dynamically supplied Python code. Using them with untrusted input can create serious security risks.",
 
             code:
-`# Instead of eval(user_input)
+                `# Instead of eval(user_input)
 # Validate input and use explicit operations.
 
 allowed_operations = {
@@ -582,7 +591,7 @@ allowed_operations = {
                 "A bare except clause can catch unexpected exceptions, including errors that should not be silently handled.",
 
             code:
-`try:
+                `try:
     result = 10 / 2
 
 except ZeroDivisionError:
@@ -607,7 +616,7 @@ except ZeroDivisionError:
                 "The is operator checks whether two references point to the same object. It should not normally be used to compare ordinary values.",
 
             code:
-`# Value comparison
+                `# Value comparison
 if value == 10:
     print("Value matched")
 
@@ -634,7 +643,7 @@ if value is None:
                 "A zero divisor causes a runtime ZeroDivisionError for division, floor division, and modulo operations.",
 
             code:
-`if divisor != 0:
+                `if divisor != 0:
     result = number / divisor
 else:
     print("Divisor cannot be zero")`,
@@ -657,7 +666,7 @@ else:
                 "Functions with too many parameters can become harder to understand, call, and maintain.",
 
             code:
-`def create_user(name, email, age):
+                `def create_user(name, email, age):
     return {
         "name": name,
         "email": email,
@@ -682,7 +691,7 @@ else:
                 "An empty function may indicate unfinished implementation or missing logic.",
 
             code:
-`def calculate_total(values):
+                `def calculate_total(values):
     total = sum(values)
     return total`,
 
@@ -704,7 +713,7 @@ else:
                 "Statements after an unconditional return or raise in the same block cannot be reached during normal execution.",
 
             code:
-`def calculate(value):
+                `def calculate(value):
     result = value * 2
     print(result)
     return result`,
@@ -724,7 +733,7 @@ else:
                 "A variable that is assigned but never read can make code harder to understand and may indicate incomplete logic.",
 
             code:
-`def calculate(value):
+                `def calculate(value):
     result = value * 2
     return result`,
 
@@ -746,7 +755,7 @@ else:
                 "Very long lines can make code difficult to read and review.",
 
             code:
-`total = (
+                `total = (
     first_value
     + second_value
     + third_value
@@ -770,7 +779,7 @@ else:
                 "Large functions often combine multiple responsibilities, making testing and maintenance more difficult.",
 
             code:
-`def validate_user(user):
+                `def validate_user(user):
     return user is not None
 
 def save_user(user):
@@ -796,7 +805,7 @@ def process_user(user):
                 "Print statements are useful for simple output and debugging, but application code often benefits from structured logging.",
 
             code:
-`import logging
+                `import logging
 
 logging.basicConfig(level=logging.INFO)
 
@@ -817,7 +826,7 @@ logging.info("Process completed")`,
                 "Repeated code can make future changes harder because the same logic may need to be updated in multiple places.",
 
             code:
-`def calculate_tax(amount, rate):
+                `def calculate_tax(amount, rate):
     return amount * rate
 
 tax_one = calculate_tax(1000, 0.1)
@@ -968,6 +977,263 @@ function createFindingCard(issue, index) {
 }
 
 
+function renderAIReview(data) {
+
+    if (data.ai_status !== "success" || !data.ai_review) {
+        return `
+            <section class="ai-review-section">
+
+                <div class="ai-review-header">
+                    <div>
+                        <h3>AI Code Review</h3>
+                        <p>AI-powered code explanation and suggestions</p>
+                    </div>
+                    <span class="ai-review-badge">Gemini AI</span>
+                </div>
+
+                <div class="ai-review-error">
+                    AI review is currently unavailable.
+                    Your static analysis was completed successfully.
+                </div>
+
+            </section>
+        `;
+    }
+
+    const review = data.ai_review;
+
+    const strengths = Array.isArray(review.strengths)
+        ? review.strengths
+        : [];
+
+    const aiIssues = Array.isArray(review.additional_issues)
+        ? review.additional_issues
+        : [];
+
+    const recommendations = Array.isArray(review.recommendations)
+        ? review.recommendations
+        : [];
+
+    const bestPractices = Array.isArray(review.best_practices)
+        ? review.best_practices
+        : [];
+
+    const quality = review.quality || {};
+
+    const staticScore = data.static_quality_score ?? data.quality_score;
+    const aiScore = data.ai_quality_score;
+    const overallScore = data.overall_quality_score;
+
+    function scoreCard(label, score) {
+
+        const displayScore = score === null || score === undefined
+            ? "Unavailable"
+            : `${escapeHTML(score)}/100`;
+
+        return `
+            <div class="ai-score-card">
+                <span>${label}</span>
+                <strong>${displayScore}</strong>
+            </div>
+        `;
+    }
+
+    const strengthsHTML = strengths.length
+        ? strengths.map(item => `
+            <li>${escapeHTML(item)}</li>
+        `).join("")
+        : "<li>No strengths identified.</li>";
+
+    const bestPracticesHTML = bestPractices.length
+        ? bestPractices.map(item => `
+            <li>${escapeHTML(item)}</li>
+        `).join("")
+        : "<li>No additional best practices suggested.</li>";
+
+    const aiIssuesHTML = aiIssues.length
+        ? aiIssues.map(issue => {
+
+            const severity = ["High", "Medium", "Low"].includes(issue.severity)
+                ? issue.severity
+                : "Low";
+
+            return `
+                <article class="ai-issue-card">
+
+                    <div class="ai-issue-heading">
+                        <strong>${escapeHTML(issue.title || "AI finding")}</strong>
+
+                        <span class="severity-badge ${severity.toLowerCase()}">
+                            ${severity}
+                        </span>
+                    </div>
+
+                    <p>${escapeHTML(issue.description || "")}</p>
+
+                    <small>
+                        Line: ${escapeHTML(issue.line ?? "Not specified")}
+                    </small>
+
+                </article>
+            `;
+
+        }).join("")
+        : `
+            <p class="ai-empty-message">
+                No additional contextual issues identified by AI.
+            </p>
+        `;
+
+    const recommendationsHTML = recommendations.length
+        ? recommendations.map(item => `
+            <article class="ai-recommendation-card">
+
+                <h4>${escapeHTML(item.title || "Recommendation")}</h4>
+
+                <div>
+                    <strong>Why?</strong>
+                    <p>${escapeHTML(item.why || "No explanation provided.")}</p>
+                </div>
+
+                <div>
+                    <strong>How?</strong>
+                    <p>${escapeHTML(item.how || "No implementation guidance provided.")}</p>
+                </div>
+
+            </article>
+        `).join("")
+        : `
+            <p class="ai-empty-message">
+                No additional recommendations available.
+            </p>
+        `;
+
+    return `
+        <section class="ai-review-section">
+
+            <div class="ai-review-header">
+                <div>
+                    <h3>AI Code Review</h3>
+                    <p>Contextual analysis powered by Gemini</p>
+                </div>
+                <span class="ai-review-badge">Gemini AI</span>
+            </div>
+
+
+            <!-- QUALITY SCORES -->
+
+            <div class="ai-score-grid">
+
+                ${scoreCard("Static Score", staticScore)}
+                ${scoreCard("AI Quality Score", aiScore)}
+                ${scoreCard("Overall Score", overallScore)}
+
+            </div>
+
+
+            <!-- CODE SUMMARY -->
+
+            <div class="ai-review-block">
+
+                <h4>Code Summary</h4>
+
+                <p>
+                    ${escapeHTML(review.summary || "No summary available.")}
+                </p>
+
+            </div>
+
+
+            <!-- STRENGTHS -->
+
+            <div class="ai-review-block">
+
+                <h4>Code Strengths</h4>
+
+                <ul class="ai-review-list">
+                    ${strengthsHTML}
+                </ul>
+
+            </div>
+
+
+            <!-- AI FINDINGS -->
+
+            <div class="ai-review-block">
+
+                <h4>Additional AI Findings (${aiIssues.length})</h4>
+
+                <div class="ai-issues-list">
+                    ${aiIssuesHTML}
+                </div>
+
+            </div>
+
+
+            <!-- RECOMMENDATIONS -->
+
+            <div class="ai-review-block">
+
+                <h4>Recommendations</h4>
+
+                <div class="ai-recommendations-list">
+                    ${recommendationsHTML}
+                </div>
+
+            </div>
+
+
+            <!-- BEST PRACTICES -->
+
+            <div class="ai-review-block">
+
+                <h4>Python Best Practices</h4>
+
+                <ul class="ai-review-list">
+                    ${bestPracticesHTML}
+                </ul>
+
+            </div>
+
+
+            <!-- QUALITY ASSESSMENT -->
+
+            <div class="ai-review-block">
+
+                <h4>AI Quality Assessment</h4>
+
+                <div class="ai-quality-grid">
+
+                    <div>
+                        <span>Readability</span>
+                        <strong>${escapeHTML(quality.readability ?? "N/A")}/100</strong>
+                    </div>
+
+                    <div>
+                        <span>Maintainability</span>
+                        <strong>${escapeHTML(quality.maintainability ?? "N/A")}/100</strong>
+                    </div>
+
+                    <div>
+                        <span>Python Practices</span>
+                        <strong>${escapeHTML(quality.python_practices ?? "N/A")}/100</strong>
+                    </div>
+
+                </div>
+
+            </div>
+
+
+            <div class="ai-review-footer">
+                AI-generated suggestions may require manual verification.
+            </div>
+
+        </section>
+    `;
+}
+
+
+
 // ==================================
 // RENDER DETAILED FINDINGS
 // ==================================
@@ -1101,6 +1367,9 @@ function renderDetailedFindings(data, issues) {
     }
 
     findingsHTML += `</div>`;
+
+    // Add Gemini AI review below static findings
+    findingsHTML += renderAIReview(data);
 
     resultBox.innerHTML = findingsHTML;
 
@@ -1278,9 +1547,19 @@ analyzeBtn.addEventListener("click", async function () {
 
             // QUALITY SCORE
 
+            const displayedScore =
+                data.overall_quality_score ??
+                data.static_quality_score ??
+                data.quality_score;
+
+            const displayedLabel =
+                data.score_mode === "combined"
+                    ? data.overall_quality
+                    : `Static Only · ${data.quality}`;
+
             updateQualityScore(
-                data.quality_score,
-                data.quality
+                displayedScore,
+                displayedLabel
             );
 
 

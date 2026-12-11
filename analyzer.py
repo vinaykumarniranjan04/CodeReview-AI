@@ -3,6 +3,15 @@ import ast
 
 
 # ==========================================
+# ANALYSIS SAFETY LIMITS
+# ==========================================
+
+MAX_CODE_SIZE = 100 * 1024       # 100 KB
+MAX_AST_NODES = 20000
+MAX_AST_DEPTH = 100
+
+
+# ==========================================
 # 1. CODE STRUCTURE ANALYZER
 # ==========================================
 
@@ -88,7 +97,6 @@ class ComplexityAnalyzer(ast.NodeVisitor):
 
     def visit_For(self, node):
         self.loop_depth += 1
-
         self.max_loop_depth = max(
             self.max_loop_depth, self.loop_depth
         )
@@ -98,7 +106,6 @@ class ComplexityAnalyzer(ast.NodeVisitor):
 
     def visit_AsyncFor(self, node):
         self.loop_depth += 1
-
         self.max_loop_depth = max(
             self.max_loop_depth, self.loop_depth
         )
@@ -189,7 +196,6 @@ def estimate_complexity(tree):
 # 3. BUG AND ISSUE DETECTOR
 # ==========================================
 
-
 class IssueDetector(ast.NodeVisitor):
 
     def __init__(self, code):
@@ -197,14 +203,32 @@ class IssueDetector(ast.NodeVisitor):
         self.issues = []
         self.code_lines = code.splitlines()
 
-        # Each scope maintains its own variables
-        self.scopes = [{
-            "name": "global scope",
+        self.scopes = []
+        self.all_scopes = []
+
+        global_scope = self.create_scope(
+            "global scope",
+            "global",
+            None
+        )
+
+        self.scopes.append(global_scope)
+
+    def create_scope(self, name, scope_type, parent):
+
+        scope = {
+            "name": name,
+            "type": scope_type,
+            "parent": parent,
             "assigned": {},
             "loads": [],
             "used": set(),
             "excluded": set()
-        }]
+        }
+
+        self.all_scopes.append(scope)
+
+        return scope
 
     def add_issue(self, issue, severity, line, description):
 
@@ -215,38 +239,46 @@ class IssueDetector(ast.NodeVisitor):
             "description": description
         })
 
-    # Current scope
     def current_scope(self):
         return self.scopes[-1]
 
-    # Record variable assignments and usages
+    # ======================================
+    # VARIABLE TRACKING
+    # ======================================
+
     def visit_Name(self, node):
 
         scope = self.current_scope()
 
         if isinstance(node.ctx, ast.Store):
+
             scope["assigned"][node.id] = node.lineno
 
         elif isinstance(node.ctx, ast.Load):
+
             scope["loads"].append(node.id)
 
-    # Resolve variable usage across scopes
     def resolve_variable_usage(self):
 
-        for index, scope in enumerate(self.scopes):
+        for scope in self.all_scopes:
 
             for variable in scope["loads"]:
 
-                # Search current and outer scopes
-                for parent_index in range(index, -1, -1):
+                current = scope
 
-                    parent = self.scopes[parent_index]
+                while current is not None:
 
-                    if variable in parent["assigned"]:
-                        parent["used"].add(variable)
+                    if variable in current["assigned"]:
+
+                        current["used"].add(variable)
                         break
 
-    # Check functions
+                    current = current["parent"]
+
+    # ======================================
+    # FUNCTION CHECKS
+    # ======================================
+
     def check_function(self, node):
 
         meaningful_body = [
@@ -305,15 +337,17 @@ class IssueDetector(ast.NodeVisitor):
             if isinstance(statement, (ast.Return, ast.Raise)):
                 terminated = True
 
-    # Visit function definitions in their own scope
+    # ======================================
+    # FUNCTION SCOPE
+    # ======================================
+
     def visit_FunctionDef(self, node):
 
         self.check_function(node)
 
-        # Function name belongs to the outer scope
         self.current_scope()["assigned"][node.name] = node.lineno
 
-        # Defaults and decorators execute in the outer scope
+        # Decorators and defaults execute outside function scope
         for decorator in node.decorator_list:
             self.visit(decorator)
 
@@ -324,19 +358,19 @@ class IssueDetector(ast.NodeVisitor):
             if default is not None:
                 self.visit(default)
 
-        # Create a separate function scope
-        function_scope = {
-            "name": f"function '{node.name}'",
-            "assigned": {},
-            "loads": [],
-            "used": set(),
-            "excluded": set()
-        }
+        parent_scope = self.current_scope()
+
+        if parent_scope["type"] == "class":
+            parent_scope = parent_scope["parent"]
+
+        function_scope = self.create_scope(
+            f"function '{node.name}'",
+            "function",
+            parent_scope
+        )
 
         self.scopes.append(function_scope)
 
-        # Parameters are local variables, but are not
-        # reported as unused parameters
         arguments = (
             node.args.posonlyargs
             + node.args.args
@@ -350,7 +384,10 @@ class IssueDetector(ast.NodeVisitor):
             arguments.append(node.args.kwarg)
 
         for argument in arguments:
+
             function_scope["assigned"][argument.arg] = argument.lineno
+
+            # Do not report unused parameters
             function_scope["excluded"].add(argument.arg)
 
         for statement in node.body:
@@ -359,10 +396,12 @@ class IssueDetector(ast.NodeVisitor):
         self.scopes.pop()
 
     def visit_AsyncFunctionDef(self, node):
-
         self.visit_FunctionDef(node)
 
-    # Visit classes in their own scope
+    # ======================================
+    # CLASS SCOPE
+    # ======================================
+
     def visit_ClassDef(self, node):
 
         self.current_scope()["assigned"][node.name] = node.lineno
@@ -373,13 +412,11 @@ class IssueDetector(ast.NodeVisitor):
         for base in node.bases:
             self.visit(base)
 
-        class_scope = {
-            "name": f"class '{node.name}'",
-            "assigned": {},
-            "loads": [],
-            "used": set(),
-            "excluded": set()
-        }
+        class_scope = self.create_scope(
+            f"class '{node.name}'",
+            "class",
+            self.current_scope()
+        )
 
         self.scopes.append(class_scope)
 
@@ -388,7 +425,10 @@ class IssueDetector(ast.NodeVisitor):
 
         self.scopes.pop()
 
-    # Detect unsafe functions and print statements
+    # ======================================
+    # BUG DETECTION
+    # ======================================
+
     def visit_Call(self, node):
 
         if isinstance(node.func, ast.Name) and node.func.id == "eval":
@@ -423,7 +463,6 @@ class IssueDetector(ast.NodeVisitor):
 
         self.generic_visit(node)
 
-    # Detect incorrect use of is with literal values
     def visit_Compare(self, node):
 
         for operator, comparator in zip(
@@ -446,7 +485,6 @@ class IssueDetector(ast.NodeVisitor):
 
         self.generic_visit(node)
 
-    # Detect bare except
     def visit_ExceptHandler(self, node):
 
         if node.type is None:
@@ -460,7 +498,6 @@ class IssueDetector(ast.NodeVisitor):
 
         self.generic_visit(node)
 
-    # Detect division by zero
     def visit_BinOp(self, node):
 
         if isinstance(node.op, (ast.Div, ast.FloorDiv, ast.Mod)):
@@ -482,7 +519,10 @@ class IssueDetector(ast.NodeVisitor):
 
         self.generic_visit(node)
 
-    # Detect long lines
+    # ======================================
+    # LONG LINE DETECTION
+    # ======================================
+
     def detect_long_lines(self):
 
         for number, line in enumerate(self.code_lines, start=1):
@@ -496,14 +536,20 @@ class IssueDetector(ast.NodeVisitor):
                     "This line contains more than 100 characters."
                 )
 
-    # Detect unused variables separately in each scope
+    # ======================================
+    # UNUSED VARIABLE DETECTION
+    # ======================================
+
     def detect_unused_variables(self):
 
         self.resolve_variable_usage()
 
         unused_variables = []
 
-        for scope in self.scopes:
+        for scope in self.all_scopes:
+
+            if scope["type"] == "class":
+                continue
 
             unused = (
                 set(scope["assigned"])
@@ -539,7 +585,6 @@ class DuplicateCodeDetector(ast.NodeVisitor):
 
     def visit_FunctionDef(self, node):
 
-        # Convert function body into a comparable structure
         code_structure = ast.dump(
             ast.Module(body=node.body, type_ignores=[]),
             include_attributes=False
@@ -576,34 +621,111 @@ class DuplicateCodeDetector(ast.NodeVisitor):
         return duplicates
 
 
+# ==========================================
+# 5. AST SAFETY VALIDATION
+# ==========================================
+
+def validate_ast_limits(tree):
+
+    node_count = 0
+    stack = [(tree, 1)]
+
+    while stack:
+
+        node, depth = stack.pop()
+
+        node_count += 1
+
+        if node_count > MAX_AST_NODES:
+
+            return False, (
+                "Code structure is too complex to analyze."
+            )
+
+        if depth > MAX_AST_DEPTH:
+
+            return False, (
+                "Code nesting is too deep to analyze."
+            )
+
+        for child in ast.iter_child_nodes(node):
+            stack.append((child, depth + 1))
+
+    return True, None
 
 
 # ==========================================
-# 5. MAIN ANALYSIS FUNCTION
+# 6. MAIN ANALYSIS FUNCTION
 # ==========================================
 
 def analyze_code(code):
 
     try:
 
+        # Validate input type
+        if not isinstance(code, str):
+
+            return {
+                "status": "error",
+                "message": "Invalid code input."
+            }
+
+        # Reject empty input
+        if not code.strip():
+
+            return {
+                "status": "error",
+                "message": "Please enter Python code."
+            }
+
+        # Check source code size
+        code_size = len(
+            code.encode("utf-8", errors="replace")
+        )
+
+        if code_size > MAX_CODE_SIZE:
+
+            return {
+                "status": "error",
+                "message": (
+                    "Code exceeds the maximum analysis size of 100 KB."
+                )
+            }
+
+        # Parse Python source into AST
         tree = ast.parse(code)
 
-        # Run issue detection
+        # Validate AST complexity before analysis
+        valid, error_message = validate_ast_limits(tree)
+
+        if not valid:
+
+            return {
+                "status": "error",
+                "message": error_message
+            }
+
+        # ==================================
+        # RUN ISSUE DETECTION
+        # ==================================
+
         issue_detector = IssueDetector(code)
 
         issue_detector.visit(tree)
 
         issue_detector.detect_long_lines()
+
         unused = issue_detector.detect_unused_variables()
 
+        # ==================================
+        # DUPLICATE CODE DETECTION
+        # ==================================
 
-        # Detect duplicate code
         duplicate_detector = DuplicateCodeDetector()
         duplicate_detector.visit(tree)
 
         duplicate_groups = duplicate_detector.get_duplicates()
 
-        # Add duplicate code findings to the main issue report
         for group in duplicate_groups:
 
             functions = group["functions"]
@@ -626,24 +748,30 @@ def analyze_code(code):
                 "Consider reusing a common function."
             )
 
+        # ==================================
+        # CODE STRUCTURE ANALYSIS
+        # ==================================
 
-        # Run code structure analysis
         analyzer = CodeAnalyzer()
         analyzer.visit(tree)
 
-        # Run complexity analysis
-        complexity = estimate_complexity(tree)
+        # ==================================
+        # COMPLEXITY ANALYSIS
+        # ==================================
 
+        complexity = estimate_complexity(tree)
 
         long_lines = sum(
             1 for line in code.splitlines()
             if len(line) > 100
         )
 
-        # Calculate quality score
+        # ==================================
+        # QUALITY SCORE
+        # ==================================
+
         score = 100
 
-        # Deduct points based on issue severity
         for issue in issue_detector.issues:
 
             if issue["severity"] == "High":
@@ -669,7 +797,10 @@ def analyze_code(code):
         else:
             quality = "Poor"
 
-        # Return complete analysis report
+        # ==================================
+        # RETURN ANALYSIS REPORT
+        # ==================================
+
         return {
 
             "status": "success",
@@ -710,4 +841,26 @@ def analyze_code(code):
             "message": error.msg,
 
             "line": error.lineno
+        }
+
+    except RecursionError:
+
+        return {
+
+            "status": "error",
+
+            "message": (
+                "Code is too deeply nested to analyze safely."
+            )
+        }
+
+    except MemoryError:
+
+        return {
+
+            "status": "error",
+
+            "message": (
+                "Not enough memory to analyze this code."
+            )
         }

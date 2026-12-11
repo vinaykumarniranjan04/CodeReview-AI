@@ -13,6 +13,7 @@
 <div class="history-shell">
 
     <header class="history-topbar">
+
         <a href="{{ url_for('home') }}" class="history-brand" data-replace-nav>
             <span class="history-brand-icon">⌘</span>
             <span>CodeReview <strong>AI</strong></span>
@@ -20,217 +21,423 @@
 
         <div class="history-top-actions">
             <span class="history-status"><span></span> Analysis Workspace</span>
+
             <a href="{{ url_for('home') }}" class="history-dashboard-link" data-replace-nav>
                 <span>←</span> Dashboard
             </a>
         </div>
+
     </header>
+
 
     <main class="history-main">
 
+        <!-- PAGE HEADING -->
+
         <section class="history-heading">
+
             <div>
                 <div class="history-eyebrow">YOUR WORKSPACE / REPORTS</div>
+
                 <h1>Analysis History</h1>
-                <p>Review your previous code analyses, track quality and revisit detected issues.</p>
+
+                <p>
+                    Review your previous code analyses, track quality and revisit detected issues.
+                </p>
             </div>
 
             {% if records %}
-            <form action="{{ url_for('clear_history') }}" method="POST"
-                  onsubmit="return confirm('Permanently delete all analysis history? This cannot be undone.');">
-                <button type="submit" class="history-clear-btn">
-                    <span>⌫</span> Clear All History
-                </button>
-            </form>
+
+                <form action="{{ url_for('clear_history') }}"
+                      method="POST"
+                      onsubmit="return confirm('Permanently delete all analysis history? This cannot be undone.');">
+
+                    <button type="submit" class="history-clear-btn">
+                        <span>⌫</span> Clear All History
+                    </button>
+
+                </form>
+
             {% endif %}
+
         </section>
+
+
+        <!-- HISTORY STATISTICS -->
 
         <section class="history-stats">
 
             <article class="history-stat-card">
+
                 <div class="history-stat-icon purple">▤</div>
+
                 <div>
                     <span class="history-stat-label">Total Analyses</span>
+
                     <strong>{{ total_analyses }}</strong>
+
                     <small>Saved code reviews</small>
                 </div>
+
             </article>
 
+
             <article class="history-stat-card">
+
                 <div class="history-stat-icon green">◉</div>
+
                 <div>
                     <span class="history-stat-label">Average Quality</span>
-                    <strong>{{ average_score }}<small class="stat-unit">/100</small></strong>
+
+                    <strong>
+                        {{ average_score }}<small class="stat-unit">/100</small>
+                    </strong>
+
                     <small>Across all analyses</small>
                 </div>
+
             </article>
 
+
             <article class="history-stat-card">
+
                 <div class="history-stat-icon orange">⚠</div>
+
                 <div>
                     <span class="history-stat-label">Total Issues</span>
+
                     <strong>{{ total_issues }}</strong>
-                    <small>Detected findings</small>
+
+                    <small>Static analysis findings</small>
                 </div>
+
             </article>
 
         </section>
+
+
+        <!-- PREVIOUS REVIEWS -->
 
         <section class="history-content">
 
             <div class="history-section-heading">
+
                 <div>
                     <h2>Previous Reviews</h2>
                     <p>Your saved code analysis reports</p>
                 </div>
-                <span class="history-count">{{ total_analyses }} records</span>
+
+                <span class="history-count">
+                    {{ total_analyses }} records
+                </span>
+
             </div>
+
 
             {% if records %}
 
-            <div class="history-toolbar">
-                <div class="history-search-box">
-                    <span>⌕</span>
-                    <input type="search" id="historySearch"
-                           placeholder="Search by ID, code or complexity...">
+
+                <!-- SEARCH AND FILTERS -->
+
+                <div class="history-toolbar">
+
+                    <div class="history-search-box">
+                        <span>⌕</span>
+
+                        <input
+                            type="search"
+                            id="historySearch"
+                            placeholder="Search by ID, code or complexity..."
+                        >
+                    </div>
+
+
+                    <select id="qualityFilter" class="history-filter">
+
+                        <option value="">All quality levels</option>
+                        <option value="excellent">Excellent</option>
+                        <option value="good">Good</option>
+                        <option value="needs improvement">Needs Improvement</option>
+                        <option value="poor">Poor</option>
+
+                    </select>
+
+
+                    <select id="severityFilter" class="history-filter">
+
+                        <option value="">All issue levels</option>
+                        <option value="high">Contains High issues</option>
+                        <option value="medium">Contains Medium issues</option>
+                        <option value="low">Contains Low issues</option>
+                        <option value="none">No issues</option>
+
+                    </select>
+
                 </div>
 
-                <select id="qualityFilter" class="history-filter">
-                    <option value="">All quality levels</option>
-                    <option value="excellent">Excellent</option>
-                    <option value="good">Good</option>
-                    <option value="needs improvement">Needs Improvement</option>
-                    <option value="poor">Poor</option>
-                </select>
 
-                <select id="severityFilter" class="history-filter">
-                    <option value="">All issue levels</option>
-                    <option value="high">Contains High issues</option>
-                    <option value="medium">Contains Medium issues</option>
-                    <option value="low">Contains Low issues</option>
-                    <option value="none">No issues</option>
-                </select>
-            </div>
+                <!-- HISTORY CARDS -->
 
-            <div class="history-grid" id="historyGrid">
+                <div class="history-grid" id="historyGrid">
 
-                {% for record in records %}
+                    {% for record in records %}
 
-                <article class="history-review-card"
-                         data-quality="{{ record.quality|lower }}"
-                         data-high="{{ record.high_count }}"
-                         data-medium="{{ record.medium_count }}"
-                         data-low="{{ record.low_count }}"
-                         data-total="{{ record.total_issues }}">
+                        {% set static_score = record.static_quality_score if record.static_quality_score is not none else record.quality_score %}
 
-                    <div class="history-card-top">
-                        <div class="history-analysis-id">
-                            <span class="history-file-icon">PY</span>
-                            <div>
-                                <strong>Analysis #{{ record.analysis_id or record.id }}</strong>
-                                <small>{{ record.created_at }}</small>
+                        {% set overall_score = record.overall_quality_score %}
+
+                        {% set display_score = overall_score if overall_score is not none else static_score %}
+
+                        {% set display_quality = record.overall_quality if overall_score is not none else record.quality %}
+
+
+                        <article
+                            class="history-review-card"
+
+                            data-quality="{{ (display_quality or '')|lower }}"
+
+                            data-high="{{ record.high_count }}"
+
+                            data-medium="{{ record.medium_count }}"
+
+                            data-low="{{ record.low_count }}"
+
+                            data-total="{{ record.total_issues or 0 }}"
+                        >
+
+
+                            <!-- CARD HEADER -->
+
+                            <div class="history-card-top">
+
+                                <div class="history-analysis-id">
+
+                                    <span class="history-file-icon">PY</span>
+
+                                    <div>
+                                        <strong>
+                                            Analysis #{{ record.analysis_id or record.id }}
+                                        </strong>
+
+                                        <small>{{ record.created_at }}</small>
+                                    </div>
+
+                                </div>
+
+
+                                <span class="history-quality-badge
+                                    {% if display_quality == 'Excellent' %}quality-excellent
+                                    {% elif display_quality == 'Good' %}quality-good
+                                    {% elif display_quality == 'Needs Improvement' %}quality-needs
+                                    {% else %}quality-poor{% endif %}">
+
+                                    {{ display_quality or 'Not Available' }}
+
+                                </span>
+
                             </div>
-                        </div>
 
-                        <span class="history-quality-badge
-                            {% if record.quality == 'Excellent' %}quality-excellent
-                            {% elif record.quality == 'Good' %}quality-good
-                            {% elif record.quality == 'Needs Improvement' %}quality-needs
-                            {% else %}quality-poor{% endif %}">
-                            {{ record.quality }}
-                        </span>
-                    </div>
 
-                    <div class="history-score-area">
-                        <div class="history-score-ring
-                            {% if record.quality_score >= 85 %}score-green
-                            {% elif record.quality_score >= 70 %}score-blue
-                            {% elif record.quality_score >= 50 %}score-orange
-                            {% else %}score-red{% endif %}"
-                            style="--score: {{ record.quality_score }};">
-                            <div>
-                                <strong>{{ record.quality_score }}</strong>
-                                <small>/100</small>
+                            <!-- SCORE AREA -->
+
+                            <div class="history-score-area">
+
+                                <div class="history-score-ring
+                                    {% if display_score is not none and display_score >= 85 %}score-green
+                                    {% elif display_score is not none and display_score >= 70 %}score-blue
+                                    {% elif display_score is not none and display_score >= 50 %}score-orange
+                                    {% else %}score-red{% endif %}"
+
+                                    style="--score: {{ display_score if display_score is not none else 0 }};">
+
+                                    <div>
+                                        <strong>
+                                            {{ display_score if display_score is not none else 'N/A' }}
+                                        </strong>
+
+                                        <small>/100</small>
+                                    </div>
+
+                                </div>
+
+
+                                <div class="history-score-info">
+
+                                    <strong>
+                                        {% if overall_score is not none %}
+                                            Overall Quality Score
+                                        {% else %}
+                                            Static Quality Score
+                                        {% endif %}
+                                    </strong>
+
+                                    <span>
+                                        {{ record.total_issues or 0 }} static issue(s) detected
+                                    </span>
+
+                                    <div class="history-score-track">
+                                        <span style="width: {{ display_score if display_score is not none else 0 }}%;"></span>
+                                    </div>
+
+                                </div>
+
                             </div>
-                        </div>
 
-                        <div class="history-score-info">
-                            <strong>Code Quality Score</strong>
-                            <span>{{ record.total_issues }} issue(s) detected</span>
-                            <div class="history-score-track">
-                                <span style="width: {{ record.quality_score }}%;"></span>
+
+                            <!-- SCORE BREAKDOWN -->
+
+                            <div class="history-issue-summary">
+
+                                <div>
+                                    <span class="severity-dot high"></span>
+                                    <strong>{{ record.high_count }}</strong>
+                                    <small>High</small>
+                                </div>
+
+                                <div>
+                                    <span class="severity-dot medium"></span>
+                                    <strong>{{ record.medium_count }}</strong>
+                                    <small>Medium</small>
+                                </div>
+
+                                <div>
+                                    <span class="severity-dot low"></span>
+                                    <strong>{{ record.low_count }}</strong>
+                                    <small>Low</small>
+                                </div>
+
                             </div>
-                        </div>
-                    </div>
 
-                    <div class="history-issue-summary">
-                        <div>
-                            <span class="severity-dot high"></span>
-                            <strong>{{ record.high_count }}</strong>
-                            <small>High</small>
-                        </div>
-                        <div>
-                            <span class="severity-dot medium"></span>
-                            <strong>{{ record.medium_count }}</strong>
-                            <small>Medium</small>
-                        </div>
-                        <div>
-                            <span class="severity-dot low"></span>
-                            <strong>{{ record.low_count }}</strong>
-                            <small>Low</small>
-                        </div>
-                    </div>
 
-                    <div class="history-complexity">
-                        <div>
-                            <span>Time Complexity</span>
-                            <strong>{{ record.time_complexity }}</strong>
-                        </div>
-                        <div>
-                            <span>Space Complexity</span>
-                            <strong>{{ record.space_complexity }}</strong>
-                        </div>
-                    </div>
+                            <!-- COMPLEXITY -->
 
-                    <div class="history-card-actions">
-                        <a class="history-view-btn"
-                           href="{{ url_for('history_detail', analysis_id=record.id) }}">
-                            View Full Report <span>→</span>
-                        </a>
+                            <div class="history-complexity">
 
-                        <form action="{{ url_for('delete_history', analysis_id=record.id) }}"
-                              method="POST"
-                              onsubmit="return confirm('Delete this analysis permanently?');">
-                            <button type="submit" class="history-delete-btn" title="Delete analysis">
-                                Delete
-                            </button>
-                        </form>
-                    </div>
+                                <div>
+                                    <span>Time Complexity</span>
+                                    <strong>{{ record.time_complexity or 'Unknown' }}</strong>
+                                </div>
 
-                </article>
+                                <div>
+                                    <span>Space Complexity</span>
+                                    <strong>{{ record.space_complexity or 'Unknown' }}</strong>
+                                </div>
 
-                {% endfor %}
+                            </div>
 
-            </div>
 
-            <div class="history-no-results" id="historyNoResults" hidden>
-                <div>⌕</div>
-                <h3>No matching analyses</h3>
-                <p>Try changing your search or filter.</p>
-            </div>
+                            <!-- AI STATUS AND SCORES -->
+
+                            <div class="history-ai-info">
+
+                                <div>
+                                    <span>AI Quality Score</span>
+
+                                    <strong>
+                                        {% if record.ai_quality_score is not none %}
+                                            {{ record.ai_quality_score }}/100
+                                        {% else %}
+                                            Unavailable
+                                        {% endif %}
+                                    </strong>
+                                </div>
+
+                                <div>
+                                    <span>AI Review</span>
+
+                                    <strong>
+                                        {% if record.ai_status == 'success' %}
+                                            Available
+                                        {% elif record.ai_status == 'failed' %}
+                                            Failed
+                                        {% else %}
+                                            Not available
+                                        {% endif %}
+                                    </strong>
+                                </div>
+
+                            </div>
+
+
+                            <!-- ACTIONS -->
+
+                            <div class="history-card-actions">
+
+                                <a
+                                    class="history-view-btn"
+                                    href="{{ url_for('history_detail', analysis_id=record.id) }}"
+                                >
+                                    View Full Report <span>→</span>
+                                </a>
+
+
+                                <form
+                                    action="{{ url_for('delete_history', analysis_id=record.id) }}"
+                                    method="POST"
+                                    onsubmit="return confirm('Delete this analysis permanently?');"
+                                >
+
+                                    <button
+                                        type="submit"
+                                        class="history-delete-btn"
+                                        title="Delete analysis"
+                                    >
+                                        Delete
+                                    </button>
+
+                                </form>
+
+                            </div>
+
+                        </article>
+
+                    {% endfor %}
+
+                </div>
+
+
+                <!-- NO SEARCH RESULTS -->
+
+                <div class="history-no-results" id="historyNoResults" hidden>
+
+                    <div>⌕</div>
+
+                    <h3>No matching analyses</h3>
+
+                    <p>Try changing your search or filter.</p>
+
+                </div>
+
 
             {% else %}
 
-            <div class="history-empty-state">
-                <div class="history-empty-icon">▤</div>
-                <h2>No analysis history yet</h2>
-                <p>Your completed code reviews will appear here. Start by analyzing your first Python program.</p>
-                <a href="{{ url_for('home') }}" data-replace-nav>Go to Dashboard <span>→</span></a>
-            </div>
+
+                <!-- EMPTY HISTORY -->
+
+                <div class="history-empty-state">
+
+                    <div class="history-empty-icon">▤</div>
+
+                    <h2>No analysis history yet</h2>
+
+                    <p>
+                        Your completed code reviews will appear here.
+                        Start by analyzing your first Python program.
+                    </p>
+
+                    <a href="{{ url_for('home') }}" data-replace-nav>
+                        Go to Dashboard <span>→</span>
+                    </a>
+
+                </div>
+
 
             {% endif %}
 
         </section>
+
+
+        <!-- FOOTER -->
 
         <footer class="history-footer">
             <span>CodeReview AI</span>
@@ -238,61 +445,129 @@
         </footer>
 
     </main>
+
 </div>
 
+
 <script>
+
     // Replace the current page instead of adding another browser-history entry.
+
     document.querySelectorAll("[data-replace-nav]").forEach(link => {
+
         link.addEventListener("click", function(event) {
-            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+
+            if (
+                event.ctrlKey ||
+                event.metaKey ||
+                event.shiftKey ||
+                event.altKey
+            ) {
+                return;
+            }
+
             event.preventDefault();
+
             window.location.replace(this.href);
+
         });
+
     });
 
+
+    // SEARCH AND FILTER ELEMENTS
+
     const searchInput = document.getElementById("historySearch");
+
     const qualityFilter = document.getElementById("qualityFilter");
+
     const severityFilter = document.getElementById("severityFilter");
+
     const cards = document.querySelectorAll(".history-review-card");
+
     const noResults = document.getElementById("historyNoResults");
 
+
+    // FILTER HISTORY CARDS
+
     function filterHistory() {
+
         if (!searchInput) return;
 
         const search = searchInput.value.toLowerCase().trim();
+
         const quality = qualityFilter.value;
+
         const severity = severityFilter.value;
 
         let visibleCount = 0;
 
+
         cards.forEach(card => {
+
             const text = card.textContent.toLowerCase();
 
             const matchesSearch = text.includes(search);
-            const matchesQuality = !quality || card.dataset.quality === quality;
+
+            const matchesQuality =
+                !quality || card.dataset.quality === quality;
+
 
             let matchesSeverity = true;
 
-            if (severity === "high") matchesSeverity = Number(card.dataset.high) > 0;
-            if (severity === "medium") matchesSeverity = Number(card.dataset.medium) > 0;
-            if (severity === "low") matchesSeverity = Number(card.dataset.low) > 0;
-            if (severity === "none") matchesSeverity = Number(card.dataset.total) === 0;
 
-            const visible = matchesSearch && matchesQuality && matchesSeverity;
+            if (severity === "high") {
+                matchesSeverity = Number(card.dataset.high) > 0;
+            }
+
+            if (severity === "medium") {
+                matchesSeverity = Number(card.dataset.medium) > 0;
+            }
+
+            if (severity === "low") {
+                matchesSeverity = Number(card.dataset.low) > 0;
+            }
+
+            if (severity === "none") {
+                matchesSeverity = Number(card.dataset.total) === 0;
+            }
+
+
+            const visible =
+                matchesSearch &&
+                matchesQuality &&
+                matchesSeverity;
+
 
             card.hidden = !visible;
 
-            if (visible) visibleCount++;
+
+            if (visible) {
+                visibleCount++;
+            }
+
         });
 
-        noResults.hidden = visibleCount !== 0;
+
+        if (noResults) {
+            noResults.hidden = visibleCount !== 0;
+        }
+
     }
 
+
+    // EVENT LISTENERS
+
     if (searchInput) {
+
         searchInput.addEventListener("input", filterHistory);
+
         qualityFilter.addEventListener("change", filterHistory);
+
         severityFilter.addEventListener("change", filterHistory);
+
     }
+
 </script>
 
 </body>
