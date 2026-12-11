@@ -1,133 +1,232 @@
 
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Detailed Analysis - CodeReview AI</title>
-
-    <link rel="stylesheet"
-          href="{{ url_for('static', filename='style.css') }}">
+    <title>Analysis Report - CodeReview AI</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 
-<body>
+<body class="history-page">
 
-    <div class="container">
+<div class="history-shell">
 
-        <h1>CodeReview AI</h1>
+    <header class="history-topbar">
+        <a href="{{ url_for('home') }}" class="history-brand" data-replace-nav>
+            <span class="history-brand-icon">⌘</span>
+            <span>CodeReview <strong>AI</strong></span>
+        </a>
 
-        <h2>
-            Detailed Analysis Report
-        </h2>
+        <div class="history-top-actions">
+            <a href="{{ url_for('history') }}" class="history-dashboard-link" data-replace-nav>
+                ← Back to History
+            </a>
+        </div>
+    </header>
 
-        <a href="{{ url_for('history') }}">← Back to History</a>
+    <main class="history-main">
 
-        <div class="history-card">
+        <section class="history-heading">
+            <div>
+                <div class="history-eyebrow">YOUR WORKSPACE / REPORT DETAILS</div>
+                <h1>Analysis Report</h1>
+                <p>Detailed results from your saved Python code review.</p>
+            </div>
 
-            <!-- ANALYSIS IDENTIFICATION -->
+            <span class="history-report-id">
+                Analysis #{{ record.analysis_id or record.id }}
+            </span>
+        </section>
 
-            <h3>Analysis ID: {{ record.analysis_id or 'N/A' }}</h3>
+        <section class="detail-overview">
 
-            <p>
-                <strong>Analyzed On:</strong>
-                {{ record.created_at }}
-            </p>
+            <article class="detail-score-card">
+                <div class="detail-card-heading">
+                    <span>OVERALL CODE QUALITY</span>
+                    <span class="detail-heading-icon">◉</span>
+                </div>
 
-            <hr>
+                <div class="detail-score-content">
+                    <div class="history-score-ring detail-score-ring
+                        {% if record.quality_score >= 85 %}score-green
+                        {% elif record.quality_score >= 70 %}score-blue
+                        {% elif record.quality_score >= 50 %}score-orange
+                        {% else %}score-red{% endif %}"
+                        style="--score: {{ record.quality_score }};">
+                        <div>
+                            <strong>{{ record.quality_score }}</strong>
+                            <small>/100</small>
+                        </div>
+                    </div>
 
-            <!-- CODE QUALITY -->
+                    <div>
+                        <h2>{{ record.quality }}</h2>
+                        <p>Quality assessment</p>
+                        <span class="detail-date">{{ record.created_at }}</span>
+                    </div>
+                </div>
 
-            <h3>Code Quality</h3>
+                <div class="detail-score-track">
+                    <span style="width: {{ record.quality_score }}%;"></span>
+                </div>
+            </article>
 
-            <p>
-                <strong>Score:</strong>
-                {{ record.quality_score }}/100
-            </p>
+            <article class="detail-metric-card">
+                <div class="detail-card-heading">
+                    <span>TIME COMPLEXITY</span>
+                    <span class="detail-heading-icon">◷</span>
+                </div>
+                <strong class="detail-complexity-value">{{ record.time_complexity }}</strong>
+                <p>Estimated time complexity</p>
+            </article>
 
-            <p>
-                <strong>Quality:</strong>
-                {{ record.quality }}
-            </p>
+            <article class="detail-metric-card">
+                <div class="detail-card-heading">
+                    <span>SPACE COMPLEXITY</span>
+                    <span class="detail-heading-icon">▱</span>
+                </div>
+                <strong class="detail-complexity-value">{{ record.space_complexity }}</strong>
+                <p>Estimated space complexity</p>
+            </article>
 
-            <p>
-                <strong>Total Issues:</strong>
-                {{ record.total_issues }}
-            </p>
+            <article class="detail-metric-card">
+                <div class="detail-card-heading">
+                    <span>TOTAL ISSUES</span>
+                    <span class="detail-heading-icon">⚠</span>
+                </div>
+                <strong class="detail-complexity-value">{{ record.total_issues }}</strong>
+                <p>Detected code findings</p>
+            </article>
 
-            <hr>
+        </section>
 
-            <!-- COMPLEXITY ANALYSIS -->
+        <section class="detail-section">
+            <div class="detail-section-heading">
+                <div>
+                    <h2>Analyzed Source Code</h2>
+                    <p>Original Python code submitted for this analysis</p>
+                </div>
+                <span class="detail-language-tag">PYTHON</span>
+            </div>
 
-            <h3>Complexity Analysis</h3>
+            <div class="detail-code-window">
+                <div class="detail-code-toolbar">
+                    <div class="detail-window-dots"><i></i><i></i><i></i></div>
+                    <span>source_code.py</span>
+                    <button type="button" id="copySourceCode">Copy Code</button>
+                </div>
 
-            <p>
-                <strong>Time Complexity:</strong>
-                {{ record.time_complexity }}
-            </p>
+                <div class="detail-code-body">
+                    <div class="detail-line-numbers" aria-hidden="true">
+                        {% for line in code_lines %}
+                        <span>{{ loop.index }}</span>
+                        {% endfor %}
+                        {% if not code_lines %}
+                        <span>1</span>
+                        {% endif %}
+                    </div>
 
-            <p>
-                <strong>Space Complexity:</strong>
-                {{ record.space_complexity }}
-            </p>
+                    <pre><code id="sourceCode">{% for line in code_lines %}{{ line }}
+{% endfor %}</code></pre>
+                </div>
+            </div>
+        </section>
 
-            <hr>
-
-            <!-- ANALYZED CODE -->
-
-            <h3>Analyzed Code</h3>
-
-            <pre>{{ record.code }}</pre>
-
-            <hr>
-
-            <!-- DETECTED ISSUES -->
-
-            <h3>Detected Issues</h3>
+        <section class="detail-section">
+            <div class="detail-section-heading">
+                <div>
+                    <h2>Detected Issues</h2>
+                    <p>Review the findings identified by the analyzer.</p>
+                </div>
+                <span class="history-count">{{ record.total_issues }} findings</span>
+            </div>
 
             {% if record.issues %}
 
+            <div class="detail-issues-list">
+
                 {% for issue in record.issues %}
 
-                    <div class="history-card">
+                <article class="detail-issue-card
+                    {% if issue.severity == 'High' %}detail-issue-high
+                    {% elif issue.severity == 'Medium' %}detail-issue-medium
+                    {% else %}detail-issue-low{% endif %}">
 
-                        <h4>
-                            {{ loop.index }}. {{ issue.issue }}
-                        </h4>
+                    <div class="detail-issue-top">
+                        <div class="detail-issue-number">{{ loop.index }}</div>
 
-                        <p>
-                            <strong>Severity:</strong>
+                        <div class="detail-issue-title">
+                            <h3>{{ issue.issue }}</h3>
+                            <span>Line {{ issue.line if issue.line else 'Not specified' }}</span>
+                        </div>
+
+                        <span class="history-quality-badge
+                            {% if issue.severity == 'High' %}quality-poor
+                            {% elif issue.severity == 'Medium' %}quality-needs
+                            {% else %}quality-good{% endif %}">
                             {{ issue.severity }}
-                        </p>
-
-                        <p>
-                            <strong>Line:</strong>
-                            {{ issue.line }}
-                        </p>
-
-                        <p>
-                            <strong>Description:</strong>
-                            {{ issue.description }}
-                        </p>
-
+                        </span>
                     </div>
+
+                    <p class="detail-issue-description">{{ issue.description }}</p>
+
+                </article>
 
                 {% endfor %}
 
+            </div>
+
             {% else %}
 
-                <p>No issues detected in this analysis.</p>
+            <div class="detail-success-state">
+                <span>✓</span>
+                <div>
+                    <h3>No issues detected</h3>
+                    <p>The analyzer did not find any issues in this submission.</p>
+                </div>
+            </div>
 
             {% endif %}
+        </section>
 
+        <div class="detail-bottom-actions">
+            <a href="{{ url_for('history') }}" data-replace-nav>← Back to History</a>
+            <a href="{{ url_for('home') }}" data-replace-nav>Back to Dashboard →</a>
         </div>
 
-        <br>
+        <footer class="history-footer">
+            <span>CodeReview AI</span>
+            <span>Intelligent Code Review & Bug Detection</span>
+        </footer>
 
-        <a href="{{ url_for('home') }}">← Back to Dashboard</a>
+    </main>
+</div>
 
-    </div>
+<script>
+    document.querySelectorAll("[data-replace-nav]").forEach(link => {
+        link.addEventListener("click", function(event) {
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            window.location.replace(this.href);
+        });
+    });
+
+    const copyButton = document.getElementById("copySourceCode");
+
+    copyButton.addEventListener("click", async function() {
+        const code = document.getElementById("sourceCode").textContent;
+
+        try {
+            await navigator.clipboard.writeText(code);
+            copyButton.textContent = "Copied!";
+            setTimeout(() => copyButton.textContent = "Copy Code", 1500);
+        } catch (error) {
+            copyButton.textContent = "Copy unavailable";
+            setTimeout(() => copyButton.textContent = "Copy Code", 1500);
+        }
+    });
+</script>
 
 </body>
 </html>

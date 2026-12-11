@@ -1,342 +1,163 @@
-
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>CodeReview AI | Intelligent Code Analysis</title>
-
-    <link rel="stylesheet"
-          href="{{ url_for('static', filename='style.css') }}">
+    <title>CodeReview AI - Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min/vs/loader.min.js"></script>
 </head>
 
-<body>
+<body class="dashboard-page">
+<div class="dashboard-shell">
+    <aside class="dashboard-sidebar">
+        <a class="sidebar-brand" href="{{ url_for('home') }}" aria-label="CodeReview AI home">
+            <span class="sidebar-brand-mark">&lt;/&gt;</span>
+            <strong>CodeReview AI</strong>
+            <small>Smarter Code.<br>Better Quality.</small>
+        </a>
 
-    <!-- HEADER -->
-    <header class="topbar">
-
-        <div class="brand">
-            <div class="brand-icon">&lt;/&gt;</div>
-
-            <div>
-                <h2>CodeReview AI</h2>
-                <span>INTELLIGENT CODE ANALYSIS</span>
-            </div>
-        </div>
-
-        <nav>
-            <a href="{{ url_for('home') }}" class="active">Home</a>
-            <a href="{{ url_for('history') }}">Analysis History</a>
+        <nav class="sidebar-nav" aria-label="Main navigation">
+            <a href="{{ url_for('home') }}" class="sidebar-nav-link active">
+                <span class="sidebar-nav-icon">⌂</span><span>Dashboard</span>
+            </a>
+            <a href="{{ url_for('history') }}" class="sidebar-nav-link">
+                <span class="sidebar-nav-icon">◷</span><span>History</span>
+            </a>
         </nav>
 
-    </header>
+        <div class="sidebar-promo">
+            <span class="sidebar-promo-icon">ϟ</span>
+            <strong>Analyze. Improve.<br>Repeat.</strong>
+            <span class="sidebar-promo-wave"></span>
+        </div>
+        <div class="sidebar-version">v1.0.0 <span>•</span> Powered by AI</div>
+    </aside>
 
-
-    <main>
-
-        <!-- INTRODUCTION -->
-        <section class="welcome-section">
-
+    <main class="dashboard-main">
+        <section class="welcome-section dashboard-welcome">
             <div>
-                <span class="eyebrow">PYTHON CODE INTELLIGENCE</span>
-
-                <h1>Code Review <span>Workspace</span></h1>
-
-                <p>
-                    Analyze your Python code, detect potential bugs,
-                    and understand code quality in one place.
-                </p>
+                <span class="eyebrow">AI-POWERED CODE INTELLIGENCE</span>
+                <h1>🚀 Welcome to <span>CodeReview AI</span></h1>
+                <p>Analyze your Python code and get detailed insights, quality score, and improvement suggestions.</p>
             </div>
-
-            <div class="status-indicator">
-                <span class="status-dot"></span>
-                Analysis System Ready
+            <div class="welcome-actions">
+                <div class="status-indicator">
+                    <span class="status-dot"></span>
+                    Ready to analyze
+                </div>
+                <button class="theme-indicator" type="button" aria-label="Dark theme active" title="Dark theme">☼</button>
             </div>
-
         </section>
 
-
-        <!-- MAIN WORKSPACE -->
-        <section class="workspace-grid">
-
-
-            <!-- LEFT COLUMN -->
-            <div class="workspace-left">
-
-                <!-- CODE EDITOR -->
-                <section class="editor-section">
-
-                    <div class="section-heading">
-
-                        <div>
-                            <h2>Source Code</h2>
-                            <p>Write or paste your Python code below.</p>
-                        </div>
-
-                        <span class="language-badge">Python 3</span>
-
+        <section class="dashboard-top-grid">
+            <section class="editor-section dashboard-panel">
+                <div class="section-heading">
+                    <div class="dashboard-heading-title">
+                        <span class="heading-symbol blue-symbol">&lt;/&gt;</span>
+                        <div><h2>Your Python Code</h2><p>Write or paste your Python code below.</p></div>
                     </div>
+                    <span class="language-badge">Python 3.x</span>
+                </div>
 
-
-                    <div class="editor-wrapper">
-
-                        <div class="editor-topbar">
-
-                            <div class="editor-dots">
-                                <span></span>
-                                <span></span>
-                                <span></span>
-                            </div>
-
-                            <span>main.py</span>
-
-                        </div>
-
-                        <!-- MONACO EDITOR -->
-                        <div id="codeEditor"></div>
-
+                <div class="editor-wrapper">
+                    <div class="editor-topbar">
+                        <div class="editor-dots"><span></span><span></span><span></span></div>
+                        <span>main.py</span>
+                        <span class="editor-language">PYTHON</span>
                     </div>
+                    <div id="codeEditor"></div>
+                </div>
 
+                <div class="editor-footer">
+                    <p>● Python 3.x <span>·</span> Static analysis · Python AST</p>
+                    <button id="analyzeBtn" disabled><span class="analyze-play">▶</span> Analyze Code <span class="analyze-spark">✦</span></button>
+                </div>
+                <p id="message" aria-live="polite"></p>
+            </section>
 
-                    <div class="editor-footer">
-
-                        <p>Python · Static Analysis · No code execution</p>
-
-                        <button id="analyzeBtn" disabled>
-                            <span>Analyze Python Code</span>
-                        </button>
-
+            <section class="score-container dashboard-panel">
+                <div class="score-information">
+                    <div class="dashboard-heading-title">
+                        <span class="heading-symbol yellow-symbol">🏆</span>
+                        <h3>Quality Score</h3>
                     </div>
+                    <p>Your overall code quality score based on detected issues.</p>
+                    <span id="scoreLabel">Not Analyzed</span>
+                </div>
+                <div id="scoreCircle" class="score-circle">
+                    <span id="scoreValue">--</span><small>/100</small>
+                </div>
+            </section>
 
-                    <p id="message"></p>
-
+            <div class="dashboard-complexity-stack">
+                <section class="complexity-container dashboard-panel">
+                    <div class="complexity-card">
+                        <div class="complexity-icon time-icon">◷</div>
+                        <div><p>Time Complexity</p><h3 id="timeComplexity">--</h3></div>
+                        <span class="metric-sparkline">⌁⌁</span>
+                    </div>
                 </section>
-
-
-                <!-- ISSUE SEVERITY -->
-                <section class="chart-container severity-container">
-
-                    <div class="chart-heading">
-                        <div>
-                            <h3>Issue Severity</h3>
-                            <p>Distribution of detected issues</p>
-                        </div>
+                <section class="complexity-container dashboard-panel">
+                    <div class="complexity-card">
+                        <div class="complexity-icon space-icon">▤</div>
+                        <div><p>Space Complexity</p><h3 id="spaceComplexity">--</h3></div>
+                        <span class="metric-sparkline blue-sparkline">⌁⌁</span>
                     </div>
-
-                    <div class="severity-chart-wrapper">
-                        <canvas id="severityChart"></canvas>
-                    </div>
-
                 </section>
-
             </div>
 
-
-
-            <!-- RIGHT COLUMN -->
-            <div class="workspace-right">
-
-                <!-- QUALITY OVERVIEW -->
-                <section class="score-container">
-
-                    <div class="score-information">
-
-                        <span class="eyebrow">QUALITY OVERVIEW</span>
-
-                        <h3>Overall Code Quality</h3>
-
-                        <p>
-                            A score based on the issues detected
-                            during static analysis.
-                        </p>
-
-                        <span id="scoreLabel">
-                            Waiting for analysis
-                        </span>
-
-                    </div>
-
-
-                    <div class="score-circle" id="scoreCircle">
-
-                        <span id="scoreValue">0</span>
-                        <small>/100</small>
-
-                    </div>
-
-                </section>
-
-
-
-                <!-- COMPLEXITY OVERVIEW -->
-                <section class="complexity-container">
-
-                    <div class="section-heading">
-
-                        <div>
-                            <h3>Complexity Overview</h3>
-                            <p>Estimated algorithm complexity</p>
-                        </div>
-
-                        <span class="info-icon" title="Heuristic estimation">
-                            i
-                        </span>
-
-                    </div>
-
-
-                    <div class="complexity-grid">
-
-                        <div class="complexity-card time-complexity">
-
-                            <div class="complexity-icon">
-                                <span>↗</span>
-                            </div>
-
-                            <div>
-                                <p>Time Complexity</p>
-                                <h3 id="timeComplexity">--</h3>
-                            </div>
-
-                        </div>
-
-
-                        <div class="complexity-card space-complexity">
-
-                            <div class="complexity-icon">
-                                <span>◈</span>
-                            </div>
-
-                            <div>
-                                <p>Space Complexity</p>
-                                <h3 id="spaceComplexity">--</h3>
-                            </div>
-
-                        </div>
-
-                    </div>
-
-                </section>
-
-
-
-                <!-- CODE STRUCTURE -->
-                <section class="chart-container structure-container">
-
-                    <div class="chart-heading">
-
-                        <div>
-                            <h3>Code Structure</h3>
-                            <p>Overview of program components</p>
-                        </div>
-
-                    </div>
-
-                    <div class="structure-chart-wrapper">
-                        <canvas id="structureChart"></canvas>
-                    </div>
-
-                </section>
-
-            </div>
-
+            <section class="chart-container severity-container dashboard-panel">
+                <div class="chart-heading">
+                    <h3><span class="heading-symbol shield-symbol">⬟</span> Issue Severity</h3>
+                    <p>Distribution of detected code issues.</p>
+                </div>
+                <div class="severity-chart-wrapper"><canvas id="severityChart"></canvas></div>
+            </section>
         </section>
 
+        <section class="dashboard-middle-grid">
+            <section class="chart-container structure-container dashboard-panel">
+                <div class="chart-heading">
+                    <h3><span class="heading-symbol blue-symbol">▥</span> Code Structure</h3>
+                    <p>Overview of your program components.</p>
+                </div>
+                <div class="structure-chart-wrapper"><canvas id="structureChart"></canvas></div>
+            </section>
 
+            <section class="recent-analysis-section dashboard-panel">
+                <div class="section-heading">
+                    <div class="dashboard-heading-title">
+                        <span class="heading-symbol yellow-symbol">ϟ</span>
+                        <div><h2>Recent Analyses</h2><p>Your latest code review reports.</p></div>
+                    </div>
+                    <a href="{{ url_for('history') }}" class="view-history-link">View All →</a>
+                </div>
+                <div id="recentAnalysisList" class="recent-analysis-list">
+                    <div class="recent-empty-state">Loading recent analyses...</div>
+                </div>
+            </section>
+        </section>
 
-        <!-- RECENT ANALYSIS -->
-        <section class="recent-analysis-section">
-
+        <section class="result-section dashboard-panel">
             <div class="section-heading">
-
-                <div>
-                    <h2>Recent Analysis</h2>
-                    <p>Your previously analyzed code reports.</p>
+                <div class="dashboard-heading-title">
+                    <span class="heading-symbol blue-symbol">▤</span>
+                    <div><h2>Detailed Findings</h2><p>Understand detected issues and learn how to improve your code.</p></div>
                 </div>
-
-                <a href="{{ url_for('history') }}" class="view-history-link">
-                    View All History →
-                </a>
-
+                <span class="language-badge">Code Review Report</span>
             </div>
-
-            <div id="recentAnalysisList" class="recent-analysis-list">
-
-                <div class="recent-empty-state">
-                    <span class="recent-empty-icon">◷</span>
-
-                    <p>
-                        Your recent analysis reports will appear here.
-                    </p>
-
-                </div>
-
-            </div>
-
+            <div id="resultBox" aria-live="polite"></div>
         </section>
 
-
-
-        <!-- DETAILED FINDINGS -->
-        <section class="result-section">
-
-            <div class="section-heading">
-
-                <div>
-                    <h2>Detailed Findings</h2>
-                    <p>
-                        Detailed feedback, detected issues and
-                        recommendations from your code analysis.
-                    </p>
-                </div>
-
-            </div>
-
-
-            <div id="resultBox">
-
-                <div class="empty-state">
-
-                    <div class="empty-icon">&lt;/&gt;</div>
-
-                    <h3>Waiting for code analysis</h3>
-
-                    <p>
-                        Your detailed analysis results will appear here
-                        after you submit your Python code.
-                    </p>
-
-                </div>
-
-            </div>
-
-        </section>
-
+        <footer class="dashboard-footer">
+            <span>CodeReview AI</span>
+            <span>Intelligent Python Code Review and Bug Detection System</span>
+        </footer>
     </main>
+</div>
 
-
-
-    <!-- FOOTER -->
-    <footer>
-
-        <div class="footer-brand">CodeReview AI</div>
-
-        <p>AI-Powered Intelligent Code Review System</p>
-
-    </footer>
-
-
-
-    <!-- LIBRARIES -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-
-    <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/loader.js"></script>
-
-    <!-- MAIN JAVASCRIPT -->
-    <script src="{{ url_for('static', filename='script.js') }}"></script>
-
+<script src="{{ url_for('static', filename='script.js') }}"></script>
 </body>
-
 </html>

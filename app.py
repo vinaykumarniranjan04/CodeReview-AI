@@ -35,7 +35,6 @@ def analyze():
 
         conn = get_connection()
 
-        # Generate a unique public Analysis ID
         analysis_id = generate_analysis_id(conn)
 
         conn.execute("""
@@ -65,7 +64,6 @@ def analyze():
         conn.commit()
         conn.close()
 
-        # Send the ID back to the frontend
         result["analysis_id"] = analysis_id
 
     return jsonify(result)
@@ -114,7 +112,7 @@ def history():
 
     conn = get_connection()
 
-    records = conn.execute("""
+    rows = conn.execute("""
         SELECT *
         FROM analysis_history
         ORDER BY id DESC
@@ -122,9 +120,59 @@ def history():
 
     conn.close()
 
+    records = []
+    total_issues = 0
+    score_sum = 0
+
+    for row in rows:
+
+        record = dict(row)
+
+        # Convert saved JSON issues into Python objects
+        try:
+            issues = json.loads(record.get("issues") or "[]")
+        except (TypeError, json.JSONDecodeError):
+            issues = []
+
+        if not isinstance(issues, list):
+            issues = []
+
+        record["issues"] = issues
+
+        # Count issue severity
+        record["high_count"] = sum(
+            1 for issue in issues
+            if issue.get("severity") == "High"
+        )
+
+        record["medium_count"] = sum(
+            1 for issue in issues
+            if issue.get("severity") == "Medium"
+        )
+
+        record["low_count"] = sum(
+            1 for issue in issues
+            if issue.get("severity") == "Low"
+        )
+
+        total_issues += record.get("total_issues") or 0
+        score_sum += record.get("quality_score") or 0
+
+        records.append(record)
+
+    total_analyses = len(records)
+
+    average_score = (
+        round(score_sum / total_analyses)
+        if total_analyses else 0
+    )
+
     return render_template(
         "history.html",
-        records=records
+        records=records,
+        total_analyses=total_analyses,
+        average_score=average_score,
+        total_issues=total_issues
     )
 
 
@@ -137,7 +185,7 @@ def history_detail(analysis_id):
 
     conn = get_connection()
 
-    record = conn.execute("""
+    row = conn.execute("""
         SELECT *
         FROM analysis_history
         WHERE id = ?
@@ -145,15 +193,26 @@ def history_detail(analysis_id):
 
     conn.close()
 
-    if record is None:
+    if row is None:
         return "Analysis not found", 404
 
-    record = dict(record)
-    record["issues"] = json.loads(record["issues"] or "[]")
+    record = dict(row)
+
+    try:
+        record["issues"] = json.loads(record.get("issues") or "[]")
+    except (TypeError, json.JSONDecodeError):
+        record["issues"] = []
+
+    if not isinstance(record["issues"], list):
+        record["issues"] = []
+
+    # Split code into lines for the line-number display
+    code_lines = record.get("code", "").splitlines()
 
     return render_template(
         "history_detail.html",
-        record=record
+        record=record,
+        code_lines=code_lines
     )
 
 
@@ -174,7 +233,7 @@ def delete_history(analysis_id):
     conn.commit()
     conn.close()
 
-    return redirect(url_for("history"))
+    return redirect(url_for("history"), code=303)
 
 
 # ==================================
@@ -193,7 +252,7 @@ def clear_history():
     conn.commit()
     conn.close()
 
-    return redirect(url_for("history"))
+    return redirect(url_for("history"), code=303)
 
 
 if __name__ == "__main__":

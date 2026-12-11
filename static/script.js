@@ -1,4 +1,3 @@
-
 let editor = null;
 
 const analyzeBtn = document.getElementById("analyzeBtn");
@@ -39,9 +38,7 @@ require(["vs/editor/editor.main"], function () {
 
             language: "python",
             theme: "vs-dark",
-
             automaticLayout: true,
-
             fontSize: 13,
             fontFamily: "Consolas, monospace",
             lineNumbers: "on",
@@ -53,13 +50,10 @@ require(["vs/editor/editor.main"], function () {
             tabSize: 4,
             insertSpaces: true,
             autoIndent: "full",
-
             wordWrap: "on",
             scrollBeyondLastLine: false,
-
             suggestOnTriggerCharacters: true,
             quickSuggestions: true,
-
             formatOnPaste: true,
             formatOnType: true,
 
@@ -85,24 +79,58 @@ require(["vs/editor/editor.main"], function () {
     );
 
     analyzeBtn.disabled = false;
-
 });
 
 
 // ==================================
-// HELPER: SHOW MESSAGE
+// HELPER FUNCTIONS
 // ==================================
 
 function showMessage(text, color) {
-
     message.textContent = text;
     message.style.color = color;
+}
 
+
+function escapeHTML(value) {
+    return String(value ?? "").replace(/[&<>"']/g, character => {
+        const entities = {
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;"
+        };
+
+        return entities[character];
+    });
+}
+
+
+function formatAnalysisDate(dateValue) {
+
+    if (!dateValue) return "Date unavailable";
+
+    const date = new Date(
+        dateValue.replace(" ", "T") + "Z"
+    );
+
+    if (isNaN(date.getTime())) {
+        return dateValue;
+    }
+
+    return date.toLocaleString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit"
+    });
 }
 
 
 // ==================================
-// HELPER: LOAD RECENT ANALYSES
+// RECENT ANALYSIS CARDS
 // ==================================
 
 async function loadRecentAnalyses() {
@@ -128,11 +156,15 @@ async function loadRecentAnalyses() {
             data.analyses.length === 0
         ) {
 
-            container.textContent =
-                "No recent analyses yet. Analyze your first code!";
+            container.innerHTML = `
+                <div class="recent-empty-state">
+                    <span class="recent-empty-icon">⌁</span>
+                    <strong>No analyses yet</strong>
+                    <p>Analyze your first Python program to see it here.</p>
+                </div>
+            `;
 
             return;
-
         }
 
         container.innerHTML = "";
@@ -142,96 +174,63 @@ async function loadRecentAnalyses() {
             const card = document.createElement("a");
 
             card.className = "recent-analysis-card";
-            card.href = `/history/${item.id}`;
+            card.href = `/history/${encodeURIComponent(item.id)}`;
 
-            // Card structure
+            const score = Number(item.quality_score) || 0;
+            const issueCount = Number(item.total_issues) || 0;
+
             card.innerHTML = `
                 <div class="recent-card-top">
-                    <span class="analysis-id"></span>
-                    <span class="recent-score"></span>
+                    <span class="analysis-id">
+                        ${escapeHTML(item.analysis_id || "N/A")}
+                    </span>
+
+                    <span class="recent-score">
+                        ${score}/100
+                    </span>
                 </div>
 
-                <div class="recent-card-quality"></div>
+                <div class="recent-card-quality">
+                    ${escapeHTML(item.quality || "Not Available")}
+                </div>
 
                 <div class="recent-card-details">
-                    <span class="recent-issues"></span>
-                    <span class="recent-time"></span>
+                    <span class="recent-issues">
+                        ◈ ${issueCount} Issues
+                    </span>
+
+                    <span class="recent-time">
+                        Time: ${escapeHTML(item.time_complexity || "Unknown")}
+                    </span>
                 </div>
 
-                <div class="recent-card-space"></div>
+                <div class="recent-card-space">
+                    Space: ${escapeHTML(item.space_complexity || "Unknown")}
+                </div>
 
-                <div class="recent-card-date"></div>
+                <div class="recent-card-date">
+                    ${escapeHTML(formatAnalysisDate(item.created_at))}
+                </div>
             `;
 
-            // Insert database values safely
-            card.querySelector(".analysis-id").textContent =
-                item.analysis_id || "N/A";
-
-            card.querySelector(".recent-score").textContent =
-                `${item.quality_score ?? 0}/100`;
-
-            card.querySelector(".recent-card-quality").textContent =
-                item.quality || "Not Available";
-
-            card.querySelector(".recent-issues").textContent =
-                `${item.total_issues ?? 0} Issues`;
-
-            card.querySelector(".recent-time").textContent =
-                `Time: ${item.time_complexity || "Unknown"}`;
-
-            card.querySelector(".recent-card-space").textContent =
-                `Space: ${item.space_complexity || "Unknown"}`;
-
-            card.querySelector(".recent-card-date").textContent =
-                formatAnalysisDate(item.created_at);
-
             container.appendChild(card);
-
         });
 
-    }
-
-    catch (error) {
+    } catch (error) {
 
         console.error("Recent Analysis Error:", error);
 
-        container.textContent =
-            "Unable to load recent analyses.";
-
+        container.innerHTML = `
+            <div class="recent-empty-state">
+                Unable to load recent analyses.
+            </div>
+        `;
     }
-
 }
 
 
 // ==================================
-// HELPER: FORMAT ANALYSIS DATE
-// ==================================
-
-function formatAnalysisDate(dateValue) {
-
-    if (!dateValue) return "Date unavailable";
-
-    const date = new Date(
-        dateValue.replace(" ", "T") + "Z"
-    );
-
-    if (isNaN(date.getTime())) {
-        return dateValue;
-    }
-
-    return date.toLocaleString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit"
-    });
-
-}
-
-
-// ==================================
-// HELPER: ANIMATE QUALITY SCORE
+// QUALITY SCORE
 // ==================================
 
 function updateQualityScore(score, quality) {
@@ -287,33 +286,25 @@ function updateQualityScore(score, quality) {
             )`;
 
     });
-
 }
 
 
 // ==================================
-// HELPER: UPDATE COMPLEXITY CARDS
+// COMPLEXITY CARDS
 // ==================================
 
 function updateComplexity(data) {
 
-    const timeElement =
-        document.getElementById("timeComplexity");
-
-    const spaceElement =
-        document.getElementById("spaceComplexity");
-
-    timeElement.textContent =
+    document.getElementById("timeComplexity").textContent =
         data.complexity?.time || "Unknown";
 
-    spaceElement.textContent =
+    document.getElementById("spaceComplexity").textContent =
         data.complexity?.space || "Unknown";
-
 }
 
 
 // ==================================
-// HELPER: CREATE ISSUE SEVERITY CHART
+// ISSUE SEVERITY CHART
 // ==================================
 
 function updateSeverityChart(high, medium, low) {
@@ -330,11 +321,9 @@ function updateSeverityChart(high, medium, low) {
         type: "doughnut",
 
         data: {
-
             labels: ["High", "Medium", "Low"],
 
             datasets: [{
-
                 data: [high, medium, low],
 
                 backgroundColor: [
@@ -345,18 +334,14 @@ function updateSeverityChart(high, medium, low) {
 
                 borderColor: "#151E32",
                 borderWidth: 3,
-
                 hoverOffset: 8
-
             }]
-
         },
 
         options: {
 
             responsive: true,
             maintainAspectRatio: false,
-
             cutout: "68%",
 
             animation: {
@@ -369,7 +354,6 @@ function updateSeverityChart(high, medium, low) {
             plugins: {
 
                 legend: {
-
                     position: "bottom",
 
                     labels: {
@@ -377,28 +361,24 @@ function updateSeverityChart(high, medium, low) {
                         padding: 15,
                         usePointStyle: true,
                         pointStyle: "circle",
+
                         font: {
                             size: 11
                         }
                     }
-
                 },
 
                 tooltip: {
                     enabled: true
                 }
-
             }
-
         }
-
     });
-
 }
 
 
 // ==================================
-// HELPER: CREATE CODE STRUCTURE CHART
+// CODE STRUCTURE CHART
 // ==================================
 
 function updateStructureChart(metrics) {
@@ -443,11 +423,8 @@ function updateStructureChart(metrics) {
 
                 borderRadius: 6,
                 borderSkipped: false,
-
                 maxBarThickness: 38
-
             }]
-
         },
 
         options: {
@@ -463,194 +440,751 @@ function updateStructureChart(metrics) {
             scales: {
 
                 x: {
-
                     ticks: {
                         color: "#94A3B8",
-                        font: {
-                            size: 10
-                        }
+                        font: { size: 10 }
                     },
 
-                    grid: {
-                        display: false
-                    },
-
-                    border: {
-                        display: false
-                    }
-
+                    grid: { display: false },
+                    border: { display: false }
                 },
 
                 y: {
-
                     beginAtZero: true,
 
                     ticks: {
                         color: "#94A3B8",
                         precision: 0,
                         stepSize: 1,
-                        font: {
-                            size: 10
-                        }
+                        font: { size: 10 }
                     },
 
                     grid: {
                         color: "rgba(148, 163, 184, 0.10)"
                     },
 
-                    border: {
-                        display: false
-                    }
-
+                    border: { display: false }
                 }
-
             },
 
             plugins: {
-
-                legend: {
-                    display: false
-                },
-
-                tooltip: {
-                    enabled: true
-                }
-
+                legend: { display: false },
+                tooltip: { enabled: true }
             }
-
         }
-
     });
-
 }
 
 
 // ==================================
-// HELPER: GENERATE ANALYSIS REPORT
+// GET ORIGINAL CODE AROUND ISSUE LINE
 // ==================================
 
-function generateReport(
-    data,
-    metrics,
-    issues,
-    highIssues,
-    mediumIssues,
-    lowIssues
-) {
+function getOriginalCode(issue) {
 
-    let result = "CODE QUALITY REPORT\n\n";
+    if (!editor || !issue.line) return "";
 
-    // ANALYSIS ID
+    const lines = editor.getValue().split("\n");
+    const lineNumber = Number(issue.line);
 
-    result += "Analysis ID: " +
-        (data.analysis_id || "Not Available") + "\n\n";
+    if (
+        !Number.isInteger(lineNumber) ||
+        lineNumber < 1 ||
+        lineNumber > lines.length
+    ) {
+        return "";
+    }
 
-    // QUALITY OVERVIEW
+    const start = Math.max(0, lineNumber - 2);
+    const end = Math.min(lines.length, lineNumber + 1);
 
-    result += "QUALITY OVERVIEW\n";
-
-    result += "Quality Score: " +
-        data.quality_score + "/100\n";
-
-    result += "Quality: " +
-        data.quality + "\n\n";
-
-
-    // CODE STRUCTURE
-
-    result += "CODE STRUCTURE\n";
-
-    result += "Functions: " +
-        metrics.functions + "\n";
-
-    result += "Classes: " +
-        metrics.classes + "\n";
-
-    result += "Loops: " +
-        metrics.loops + "\n";
-
-    result += "Conditions: " +
-        metrics.conditions + "\n";
-
-    result += "Total Lines: " +
-        metrics.total_lines + "\n\n";
+    return lines
+        .slice(start, end)
+        .map((line, index) => {
+            return `${start + index + 1} | ${line}`;
+        })
+        .join("\n");
+}
 
 
-    // CODE QUALITY ISSUES
+// ==================================
+// SUGGESTED IMPROVEMENTS
+// ==================================
 
-    result += "CODE QUALITY ISSUES\n";
+function getSuggestion(issue) {
 
-    result += "Long Lines: " +
-        metrics.long_lines + "\n";
+    const title = String(issue.issue || "").toLowerCase();
+    const description = String(issue.description || "").toLowerCase();
 
-    result += "Functions with Too Many Parameters: " +
-        metrics.long_parameter_functions + "\n";
+    const combined = title + " " + description;
 
+    // Mutable default argument
+    if (
+        combined.includes("mutable") &&
+        (combined.includes("default") || combined.includes("argument"))
+    ) {
+        return {
+            title: "Use None as the default value",
 
-    // COMPLEXITY ANALYSIS
+            explanation:
+                "Mutable default objects such as lists and dictionaries are created once when the function is defined. Multiple calls can unintentionally share the same object.",
 
-    result += "\n\nCOMPLEXITY ANALYSIS\n";
+            code:
+`def add_item(item, items=None):
+    if items is None:
+        items = []
 
-    result += "Time Complexity: " +
-        data.complexity.time + "\n";
+    items.append(item)
+    return items`,
 
-    result += data.complexity.time_reason + "\n\n";
-
-    result += "Space Complexity: " +
-        data.complexity.space + "\n";
-
-    result += data.complexity.space_reason;
-
-
-    // ISSUE SUMMARY
-
-    result += "\n\nISSUE SUMMARY\n";
-
-    result += "High Severity: " +
-        highIssues + "\n";
-
-    result += "Medium Severity: " +
-        mediumIssues + "\n";
-
-    result += "Low Severity: " +
-        lowIssues + "\n";
+            reason:
+                "Using None and creating a new list inside the function avoids sharing the same default list between calls."
+        };
+    }
 
 
-    // DETECTED ISSUES
+    // eval / exec
+    if (
+        combined.includes("eval") ||
+        combined.includes("exec")
+    ) {
+        return {
+            title: "Avoid dynamic code execution",
 
-    result += "\n\nDETECTED ISSUES\n";
+            explanation:
+                "eval() and exec() can execute dynamically supplied Python code. Using them with untrusted input can create serious security risks.",
 
-    if (issues.length > 0) {
+            code:
+`# Instead of eval(user_input)
+# Validate input and use explicit operations.
 
-        issues.forEach((issue, index) => {
+allowed_operations = {
+    "add": lambda a, b: a + b,
+    "subtract": lambda a, b: a - b
+}`,
 
-            result += "\n" + (index + 1) +
-                ". " + issue.issue;
+            reason:
+                "Explicit operations restrict what the program can do and make the code easier to validate."
+        };
+    }
 
-            result += "\nSeverity: " +
-                issue.severity;
 
-            result += "\nLine: " +
-                issue.line;
+    // Bare except
+    if (
+        combined.includes("bare except") ||
+        combined.includes("except clause") ||
+        combined.includes("except:")
+    ) {
+        return {
+            title: "Catch a specific exception",
 
-            result += "\nDescription: " +
-                issue.description;
+            explanation:
+                "A bare except clause can catch unexpected exceptions, including errors that should not be silently handled.",
 
-            result += "\n";
+            code:
+`try:
+    result = 10 / 2
 
+except ZeroDivisionError:
+    print("Cannot divide by zero")`,
+
+            reason:
+                "Handling a specific exception makes error handling more predictable and easier to debug."
+        };
+    }
+
+
+    // is comparison
+    if (
+        combined.includes(" is ") ||
+        combined.includes("is not") ||
+        combined.includes("identity comparison")
+    ) {
+        return {
+            title: "Use equality comparison for values",
+
+            explanation:
+                "The is operator checks whether two references point to the same object. It should not normally be used to compare ordinary values.",
+
+            code:
+`# Value comparison
+if value == 10:
+    print("Value matched")
+
+# Identity comparison with None
+if value is None:
+    print("No value")`,
+
+            reason:
+                "Use == for value equality and is None for checking whether a variable is None."
+        };
+    }
+
+
+    // Division by zero
+    if (
+        combined.includes("division by zero") ||
+        combined.includes("zero division") ||
+        combined.includes("modulo by zero")
+    ) {
+        return {
+            title: "Validate the divisor",
+
+            explanation:
+                "A zero divisor causes a runtime ZeroDivisionError for division, floor division, and modulo operations.",
+
+            code:
+`if divisor != 0:
+    result = number / divisor
+else:
+    print("Divisor cannot be zero")`,
+
+            reason:
+                "Checking the divisor before the operation prevents this common runtime error."
+        };
+    }
+
+
+    // Too many parameters
+    if (
+        combined.includes("parameter") ||
+        combined.includes("argument")
+    ) {
+        return {
+            title: "Simplify the function parameters",
+
+            explanation:
+                "Functions with too many parameters can become harder to understand, call, and maintain.",
+
+            code:
+`def create_user(name, email, age):
+    return {
+        "name": name,
+        "email": email,
+        "age": age
+    }`,
+
+            reason:
+                "For larger groups of related values, consider passing a structured object or dictionary instead of many separate arguments."
+        };
+    }
+
+
+    // Empty function
+    if (
+        combined.includes("empty function") ||
+        combined.includes("empty body")
+    ) {
+        return {
+            title: "Implement the function or mark it intentionally",
+
+            explanation:
+                "An empty function may indicate unfinished implementation or missing logic.",
+
+            code:
+`def calculate_total(values):
+    total = sum(values)
+    return total`,
+
+            reason:
+                "Implement the intended behavior. If the function is intentionally a placeholder, document that clearly."
+        };
+    }
+
+
+    // Unreachable code
+    if (
+        combined.includes("unreachable") ||
+        combined.includes("after return")
+    ) {
+        return {
+            title: "Move logic before the return statement",
+
+            explanation:
+                "Statements after an unconditional return or raise in the same block cannot be reached during normal execution.",
+
+            code:
+`def calculate(value):
+    result = value * 2
+    print(result)
+    return result`,
+
+            reason:
+                "Place required operations before the return statement so they can execute."
+        };
+    }
+
+
+    // Unused variable
+    if (combined.includes("unused variable")) {
+        return {
+            title: "Remove or use the variable",
+
+            explanation:
+                "A variable that is assigned but never read can make code harder to understand and may indicate incomplete logic.",
+
+            code:
+`def calculate(value):
+    result = value * 2
+    return result`,
+
+            reason:
+                "Remove unnecessary variables or use them where they are required. Check the surrounding scope before deleting anything."
+        };
+    }
+
+
+    // Long line
+    if (
+        combined.includes("long line") ||
+        combined.includes("line exceeds")
+    ) {
+        return {
+            title: "Break the statement into readable lines",
+
+            explanation:
+                "Very long lines can make code difficult to read and review.",
+
+            code:
+`total = (
+    first_value
+    + second_value
+    + third_value
+)`,
+
+            reason:
+                "Breaking complex expressions into multiple lines can improve readability."
+        };
+    }
+
+
+    // Long function
+    if (
+        combined.includes("long function") ||
+        combined.includes("function length")
+    ) {
+        return {
+            title: "Split the function into smaller functions",
+
+            explanation:
+                "Large functions often combine multiple responsibilities, making testing and maintenance more difficult.",
+
+            code:
+`def validate_user(user):
+    return user is not None
+
+def save_user(user):
+    # Save validated user
+    pass
+
+def process_user(user):
+    if validate_user(user):
+        save_user(user)`,
+
+            reason:
+                "Smaller functions with clear responsibilities are easier to test and maintain. Adapt the example to your actual program."
+        };
+    }
+
+
+    // Print statement
+    if (combined.includes("print statement")) {
+        return {
+            title: "Use logging where appropriate",
+
+            explanation:
+                "Print statements are useful for simple output and debugging, but application code often benefits from structured logging.",
+
+            code:
+`import logging
+
+logging.basicConfig(level=logging.INFO)
+
+logging.info("Process completed")`,
+
+            reason:
+                "Logging supports severity levels and can be configured for different environments."
+        };
+    }
+
+
+    // Duplicate code
+    if (combined.includes("duplicate")) {
+        return {
+            title: "Extract repeated logic into a function",
+
+            explanation:
+                "Repeated code can make future changes harder because the same logic may need to be updated in multiple places.",
+
+            code:
+`def calculate_tax(amount, rate):
+    return amount * rate
+
+tax_one = calculate_tax(1000, 0.1)
+tax_two = calculate_tax(2000, 0.1)`,
+
+            reason:
+                "Reusable functions reduce repetition. Review the repeated sections before refactoring."
+        };
+    }
+
+
+    // Generic fallback
+    return {
+        title: "Review and simplify this section",
+
+        explanation:
+            "The analyzer detected a potential code quality issue. The exact correction depends on the surrounding program logic.",
+
+        code: "",
+
+        reason:
+            "Read the issue description, inspect the highlighted line, and choose a correction that preserves the intended behavior."
+    };
+}
+
+
+// ==================================
+// CREATE CODE BLOCK HTML
+// ==================================
+
+function createCodeBlock(label, code, suggested = false) {
+
+    if (!code) return "";
+
+    const encodedCode = encodeURIComponent(code);
+
+    return `
+        <div class="finding-code-block ${suggested ? "suggested" : ""}">
+
+            <div class="finding-code-label">
+                <span>${escapeHTML(label)}</span>
+
+                <button
+                    type="button"
+                    class="copy-code-btn"
+                    data-copy="${escapeHTML(encodedCode)}">
+                    Copy code
+                </button>
+            </div>
+
+            <pre><code>${escapeHTML(code)}</code></pre>
+
+        </div>
+    `;
+}
+
+
+// ==================================
+// CREATE INDIVIDUAL FINDING CARD
+// ==================================
+
+function createFindingCard(issue, index) {
+
+    const severity = ["High", "Medium", "Low"].includes(issue.severity)
+        ? issue.severity
+        : "Low";
+
+    const severityClass = severity.toLowerCase();
+
+    const title = issue.issue || "Code quality issue";
+    const description = issue.description || "No additional description available.";
+    const line = issue.line || "Not specified";
+
+    const originalCode = getOriginalCode(issue);
+    const suggestion = getSuggestion(issue);
+
+    const originalCodeHTML = originalCode
+        ? createCodeBlock("Original code · Nearby lines", originalCode)
+        : "";
+
+    const suggestedCodeHTML = suggestion.code
+        ? createCodeBlock("Suggested code · Example", suggestion.code, true)
+        : "";
+
+    return `
+        <article class="finding-card" data-severity="${severity}">
+
+            <div class="finding-card-header">
+
+                <div class="finding-card-main">
+
+                    <div class="finding-card-title">
+                        ${escapeHTML(title)}
+                    </div>
+
+                    <div class="finding-card-meta">
+                        <span class="severity-badge ${severityClass}">
+                            ${severity} Severity
+                        </span>
+
+                        <span class="finding-line">
+                            Line ${escapeHTML(line)}
+                        </span>
+                    </div>
+
+                </div>
+
+            </div>
+
+            <p class="finding-description">
+                ${escapeHTML(description)}
+            </p>
+
+            <details class="finding-details">
+
+                <summary>
+                    View explanation and suggested improvement
+                </summary>
+
+                <div class="finding-detail-content">
+
+                    <div>
+                        <h4>Why this matters</h4>
+                        <p>${escapeHTML(description)}</p>
+                    </div>
+
+                    ${originalCodeHTML}
+
+                    <div class="improvement-note">
+                        <h4>Suggested improvement</h4>
+                        <p>${escapeHTML(suggestion.title)}</p>
+                        <p>${escapeHTML(suggestion.explanation)}</p>
+                    </div>
+
+                    ${suggestedCodeHTML}
+
+                    <div>
+                        <h4>Why this is better</h4>
+                        <p>${escapeHTML(suggestion.reason)}</p>
+                    </div>
+
+                </div>
+
+            </details>
+
+        </article>
+    `;
+}
+
+
+// ==================================
+// RENDER DETAILED FINDINGS
+// ==================================
+
+function renderDetailedFindings(data, issues) {
+
+    const high = issues.filter(item => item.severity === "High");
+    const medium = issues.filter(item => item.severity === "Medium");
+    const low = issues.filter(item => item.severity === "Low");
+
+    const groups = [
+        { name: "High", items: high },
+        { name: "Medium", items: medium },
+        { name: "Low", items: low }
+    ];
+
+    let findingsHTML = `
+        <div class="findings-dashboard">
+
+            <div class="findings-overview">
+
+                <div>
+                    <h3>Analysis Report</h3>
+                    <p>
+                        ${issues.length} issue(s) identified in your Python code.
+                    </p>
+                </div>
+
+                <span class="findings-analysis-id">
+                    ID: ${escapeHTML(data.analysis_id || "N/A")}
+                </span>
+
+            </div>
+
+
+            <div class="findings-summary">
+
+                <div class="finding-summary-card">
+                    <span>Total Issues</span>
+                    <strong>${issues.length}</strong>
+                </div>
+
+                <div class="finding-summary-card high">
+                    <span>High Severity</span>
+                    <strong>${high.length}</strong>
+                </div>
+
+                <div class="finding-summary-card medium">
+                    <span>Medium Severity</span>
+                    <strong>${medium.length}</strong>
+                </div>
+
+                <div class="finding-summary-card low">
+                    <span>Low Severity</span>
+                    <strong>${low.length}</strong>
+                </div>
+
+            </div>
+
+
+            <div class="findings-filter">
+
+                <span class="findings-filter-label">
+                    Filter issues:
+                </span>
+
+                <button
+                    type="button"
+                    class="finding-filter-btn active"
+                    data-filter="All">
+                    All (${issues.length})
+                </button>
+
+                <button
+                    type="button"
+                    class="finding-filter-btn"
+                    data-filter="High">
+                    High (${high.length})
+                </button>
+
+                <button
+                    type="button"
+                    class="finding-filter-btn"
+                    data-filter="Medium">
+                    Medium (${medium.length})
+                </button>
+
+                <button
+                    type="button"
+                    class="finding-filter-btn"
+                    data-filter="Low">
+                    Low (${low.length})
+                </button>
+
+            </div>
+    `;
+
+
+    if (issues.length === 0) {
+
+        findingsHTML += `
+            <div class="no-findings">
+                <h3>No issues detected!</h3>
+                <p>Your code passed the current static analysis checks.</p>
+            </div>
+        `;
+
+    } else {
+
+        groups.forEach(group => {
+
+            if (group.items.length === 0) return;
+
+            findingsHTML += `
+                <section
+                    class="finding-group"
+                    data-group="${group.name}">
+
+                    <div class="finding-group-heading">
+                        <h3>${group.name} Severity</h3>
+                        <span>${group.items.length} issue(s)</span>
+                    </div>
+            `;
+
+            group.items.forEach((issue, index) => {
+                findingsHTML += createFindingCard(issue, index);
+            });
+
+            findingsHTML += `</section>`;
         });
-
     }
 
-    else {
+    findingsHTML += `</div>`;
 
-        result += "\nNo issues detected!";
+    resultBox.innerHTML = findingsHTML;
 
-    }
-
-    return result;
-
+    setupFindingFilters();
 }
+
+
+// ==================================
+// FILTER FINDINGS
+// ==================================
+
+function setupFindingFilters() {
+
+    const filterButtons =
+        resultBox.querySelectorAll(".finding-filter-btn");
+
+    filterButtons.forEach(button => {
+
+        button.addEventListener("click", function () {
+
+            const selectedFilter = this.dataset.filter;
+
+            filterButtons.forEach(item => {
+                item.classList.remove("active");
+            });
+
+            this.classList.add("active");
+
+            const cards =
+                resultBox.querySelectorAll(".finding-card");
+
+            cards.forEach(card => {
+
+                const matches =
+                    selectedFilter === "All" ||
+                    card.dataset.severity === selectedFilter;
+
+                card.hidden = !matches;
+            });
+
+            const groups =
+                resultBox.querySelectorAll(".finding-group");
+
+            groups.forEach(group => {
+
+                const visibleCards =
+                    group.querySelectorAll(".finding-card:not([hidden])");
+
+                group.hidden = visibleCards.length === 0;
+            });
+        });
+    });
+}
+
+
+// ==================================
+// COPY CODE BUTTONS
+// ==================================
+
+resultBox.addEventListener("click", async function (event) {
+
+    const button = event.target.closest(".copy-code-btn");
+
+    if (!button) return;
+
+    try {
+
+        const code = decodeURIComponent(button.dataset.copy || "");
+
+        await navigator.clipboard.writeText(code);
+
+        button.textContent = "Copied!";
+
+        setTimeout(() => {
+            button.textContent = "Copy code";
+        }, 1500);
+
+    } catch (error) {
+
+        console.error("Copy Error:", error);
+
+        button.textContent = "Copy failed";
+    }
+});
 
 
 // ==================================
@@ -667,7 +1201,6 @@ analyzeBtn.addEventListener("click", async function () {
         );
 
         return;
-
     }
 
     const code = editor.getValue().trim();
@@ -679,10 +1212,9 @@ analyzeBtn.addEventListener("click", async function () {
             "#EF4444"
         );
 
-        resultBox.textContent = "";
+        resultBox.innerHTML = "";
 
         return;
-
     }
 
 
@@ -696,7 +1228,11 @@ analyzeBtn.addEventListener("click", async function () {
         "#A78BFA"
     );
 
-    resultBox.textContent = "";
+    resultBox.innerHTML = `
+        <div class="no-findings">
+            Analyzing your code. Please wait...
+        </div>
+    `;
 
 
     try {
@@ -712,7 +1248,6 @@ analyzeBtn.addEventListener("click", async function () {
             body: JSON.stringify({
                 code: code
             })
-
         });
 
 
@@ -723,13 +1258,10 @@ analyzeBtn.addEventListener("click", async function () {
             throw new Error(
                 data.message || "Server returned an error."
             );
-
         }
 
 
-        // ==================================
         // SUCCESSFUL ANALYSIS
-        // ==================================
 
         if (data.status === "success") {
 
@@ -738,9 +1270,10 @@ analyzeBtn.addEventListener("click", async function () {
                 "#4ADE80"
             );
 
-
             const metrics = data.metrics || {};
-            const issues = data.issues || [];
+            const issues = Array.isArray(data.issues)
+                ? data.issues
+                : [];
 
 
             // QUALITY SCORE
@@ -751,7 +1284,7 @@ analyzeBtn.addEventListener("click", async function () {
             );
 
 
-            // COMPLEXITY CARDS
+            // COMPLEXITY
 
             updateComplexity(data);
 
@@ -771,7 +1304,7 @@ analyzeBtn.addEventListener("click", async function () {
             ).length;
 
 
-            // UPDATE CHARTS
+            // CHARTS
 
             updateSeverityChart(
                 highIssues,
@@ -782,87 +1315,61 @@ analyzeBtn.addEventListener("click", async function () {
             updateStructureChart(metrics);
 
 
-            // GENERATE DETAILED REPORT
+            // DETAILED FINDINGS
 
-            const result = generateReport(
-                data,
-                metrics,
-                issues,
-                highIssues,
-                mediumIssues,
-                lowIssues
-            );
+            renderDetailedFindings(data, issues);
 
 
-            // DISPLAY REPORT
+            // RECENT ANALYSES
 
-            resultBox.textContent = result;
-
-            // Refresh recent analyses after successful analysis
             await loadRecentAnalyses();
 
-            // Bring findings into view
+
+            // SCROLL TO FINDINGS
+
             resultBox.scrollIntoView({
                 behavior: "smooth",
-                block: "nearest"
+                block: "start"
             });
 
-        }
-
-
-        // ==================================
-        // SYNTAX ERROR / ANALYSIS FAILURE
-        // ==================================
-
-        else {
+        } else {
 
             showMessage(
-                "Syntax Error: " + data.message,
+                "Syntax Error: " + (data.message || "Analysis failed."),
                 "#EF4444"
             );
 
             if (data.line) {
-
-                message.textContent +=
-                    " (Line " + data.line + ")";
-
+                message.textContent += " (Line " + data.line + ")";
             }
 
-            resultBox.textContent =
-                "Please fix the syntax error and analyze again.";
-
+            resultBox.innerHTML = `
+                <div class="no-findings">
+                    Please fix the syntax error and analyze again.
+                </div>
+            `;
         }
 
-    }
-
-
-    // ==================================
-    // CONNECTION ERROR
-    // ==================================
-
-    catch (error) {
+    } catch (error) {
 
         showMessage(
             error.message || "Unable to connect to backend.",
             "#EF4444"
         );
 
+        resultBox.innerHTML = `
+            <div class="no-findings">
+                Unable to complete the analysis. Please try again.
+            </div>
+        `;
+
         console.error("Analysis Error:", error);
 
-    }
-
-
-    // ==================================
-    // RESTORE BUTTON
-    // ==================================
-
-    finally {
+    } finally {
 
         analyzeBtn.disabled = false;
         analyzeBtn.textContent = "Analyze Python Code";
-
     }
-
 });
 
 
